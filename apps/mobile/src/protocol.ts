@@ -1,4 +1,4 @@
-import type { Goal, Place } from '@meetwave/engine';
+import type { Goal, Place } from '@saijjeum/engine';
 
 export interface Spot { label: string; lon: number; lat: number }
 export interface Option {

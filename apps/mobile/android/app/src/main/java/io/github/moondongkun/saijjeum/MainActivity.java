@@ -1,4 +1,4 @@
-package io.github.moondongkun.meetwave;
+package io.github.moondongkun.saijjeum;
 
 import android.os.Bundle;
 import android.webkit.WebView;

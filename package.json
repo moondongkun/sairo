@@ -1,5 +1,5 @@
 {
-  "name": "meetwave",
+  "name": "saijjeum",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -11,6 +11,7 @@
   },
   "scripts": {
     "test": "node --test \"packages/engine/test/*.test.ts\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"packages/engine/src/**\" \"packages/engine/test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "graph": "node --max-old-space-size=12000 tools/build-graph/build.ts",
     "bench": "node --max-old-space-size=8000 bench/run.ts"
@@ -18,5 +19,8 @@
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "tar": ">=8.0.2"
   }
 }
