@@ -1,0 +1,13 @@
+{
+  "name": "meetwave",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test \"packages/engine/test/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "graph": "node --max-old-space-size=12000 tools/build-graph/build.ts",
+    "bench": "node --max-old-space-size=8000 bench/run.ts"
+  }
+}

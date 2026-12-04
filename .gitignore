@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+*.log
+.DS_Store
+apps/mobile/public/graph/
+apps/mobile/android/.gradle/
+apps/mobile/android/**/build/
+apps/mobile/android/local.properties
+apps/mobile/android/app/src/main/assets/public/
