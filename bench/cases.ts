@@ -15,7 +15,7 @@ for (const names of [['강남역', '홍대입구역'], ['서울역', '부산역'
   try { s = names.map((n) => { const p = find(n); return nearestNode(g, p.x, p.y); }); } catch (e) { console.log((e as Error).message); continue; }
   console.log(`\n${names.join(' + ')}`);
   for (const goal of ['fair', 'quick'] as Goal[]) {
-    const list = recommend(finder, at, s, goal).map((m) => `${m.reason} ${m.place.name}(${m.times.map(min).join('/')}분, 음식점 ${m.place.food})`);
+    const list = recommend((accept) => finder.search(s, goal, accept), (v) => at.get(v)!).map((m) => `${m.reason} ${m.place.name}(${m.times.map(min).join('/')}분, 음식점 ${m.place.food})`);
     console.log(`  ${goal}: ${list.join('  ') || '만날 수 있는 장소 없음'}`);
   }
 }

@@ -6,6 +6,8 @@ export interface Handler {
   /** 좌표 단위는 1e-7도. 태그가 없으면 null */
   node?: (id: number, lon: number, lat: number, tags: Tags | null) => void;
   way?: (id: number, refs: number[], tags: Tags) => void;
+  /** type: 0 노드, 1 길, 2 관계 */
+  relation?: (id: number, members: { type: number; ref: number; role: string }[], tags: Tags) => void;
 }
 
 class Reader {
@@ -83,9 +85,28 @@ function block(r: Reader, handler: Handler): void {
       const t = g.uint(), field = t >> 3;
       if (field === 2 && handler.node) dense(g.sub(), str, handler.node);
       else if (field === 3 && handler.way) way(g.sub(), str, handler.way);
+      else if (field === 4 && handler.relation) relation(g.sub(), str, handler.relation);
       else g.skip(t & 7);
     }
   }
+}
+
+function relation(r: Reader, str: (i: number) => string, emit: NonNullable<Handler['relation']>): void {
+  let id = 0;
+  const part: Record<number, Reader> = {};
+  while (r.p < r.end) {
+    const t = r.uint(), field = t >> 3;
+    if (field === 1) id = r.uint();
+    else if ([2, 3, 8, 9, 10].includes(field)) part[field] = r.sub();
+    else r.skip(t & 7);
+  }
+  if (!part[2] || !part[9]) return;
+  const tags: Tags = new Map();
+  while (part[2].p < part[2].end) tags.set(str(part[2].uint()), str(part[3].uint()));
+  const members = [];
+  let ref = 0;
+  while (part[9].p < part[9].end) members.push({ ref: (ref += part[9].sint()), role: str(part[8].uint()), type: part[10].uint() });
+  emit(id, members, tags);
 }
 
 function dense(r: Reader, str: (i: number) => string, emit: NonNullable<Handler['node']>): void {

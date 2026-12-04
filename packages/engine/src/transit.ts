@@ -1,0 +1,262 @@
+import { INF } from './cch.ts';
+import type { Goal, Meeting } from './meet.ts';
+import type { Place } from './recommend.ts';
+
+/**
+ * 평일 낮의 대중교통망. 시간 단위는 0.1초다.
+ * 정차(entry)는 노선 하나가 정류장 하나에 서는 것이다. 기다리는 시간은 평균값으로 정차마다 정해져 있다.
+ */
+export interface TransitNetwork {
+  stops: { x: Int32Array; y: Int32Array; station: Uint8Array; name: string[] };
+  walkFirst: Int32Array;
+  walkTo: Int32Array;
+  walkTime: Int32Array;
+  /** 노선 이름. 앞의 railLines개가 지하철이다. */
+  lines: string[];
+  railLines: number;
+  /** 운행 r의 정차는 runFirst[r] .. runFirst[r+1] */
+  runFirst: Int32Array;
+  runLine: Int32Array;
+  /** 정차마다: 정류장, 타기까지 걸리는 시간(대기 포함), 내리는 데 걸리는 시간 */
+  at: Int32Array;
+  board: Int32Array;
+  leave: Int32Array;
+  /** 정차 사이 이동. 갈라지는 노선도 나타낼 수 있다. */
+  linkFirst: Int32Array;
+  linkTo: Int32Array;
+  linkTime: Int32Array;
+}
+
+export interface Leg {
+  kind: 'walk' | 'subway' | 'bus';
+  line: string;
+  from: string;
+  to: string;
+  minutes: number;
+  /** 도 단위 좌표 */
+  points: [number, number][];
+}
+
+/** 걷는 시간. 직선거리 1.25배를 초속 1.2m로 걷는다. */
+export const walkTime = (meters: number) => Math.round((meters * 1.25 * 10) / 1.2);
+const metersBetween = (x1: number, y1: number, x2: number, y2: number) => Math.hypot((x1 - x2) * Math.cos((y1 * Math.PI) / 18e6), y1 - y2) * 1.11195;
+const ACCESS = 1000;
+const FAR_ACCESS = 2500;
+const BUCKET = 600;
+
+export class TransitFinder {
+  readonly net: TransitNetwork;
+  readonly places: Place[];
+  private readonly entryFirst: Int32Array;
+  private readonly entries: Int32Array;
+  /** 장소마다 걸어갈 수 있는 정류장과 걷는 시간 */
+  private readonly near: { stop: number; time: number }[][];
+
+  constructor(net: TransitNetwork, places: Place[]) {
+    this.net = net;
+    this.places = places;
+    const n = net.stops.x.length;
+    this.entryFirst = new Int32Array(n + 1);
+    for (const s of net.at) this.entryFirst[s + 1]++;
+    for (let s = 0; s < n; s++) this.entryFirst[s + 1] += this.entryFirst[s];
+    const fill = this.entryFirst.slice();
+    this.entries = new Int32Array(net.at.length);
+    net.at.forEach((s, e) => { this.entries[fill[s]++] = e; });
+    this.near = places.map((p) => this.around(p.x, p.y, 800));
+  }
+
+  /** 좌표(도) 근처 정류장. 가까운 곳이 없으면 조금 더 멀리 찾는다. */
+  around(lon: number, lat: number, radius = ACCESS): { stop: number; time: number }[] {
+    const { x, y } = this.net.stops, px = lon * 1e5, py = lat * 1e5, out = [];
+    for (let s = 0; s < x.length; s++) {
+      if (Math.abs(y[s] - py) * 1.11195 > radius) continue;
+      const d = metersBetween(px, py, x[s], y[s]);
+      if (d <= radius) out.push({ stop: s, time: walkTime(d) });
+    }
+    return out.length || radius !== ACCESS ? out : this.around(lon, lat, FAR_ACCESS);
+  }
+
+  from(lon: number, lat: number): Journey | null {
+    const seeds = this.around(lon, lat);
+    return seeds.length ? new Journey(this, lon, lat, seeds) : null;
+  }
+
+  /** @internal */
+  search(seeds: { stop: number; time: number }[]): Labels {
+    const { net, entryFirst, entries } = this, n = net.stops.x.length;
+    const time = new Int32Array(n).fill(INF), walkedFrom = new Int32Array(n).fill(-1), rodeFrom = new Int32Array(n).fill(-1);
+    const aboard = new Int32Array(net.at.length).fill(INF), previous = new Int32Array(net.at.length).fill(-1);
+    // 이른 시간부터 1분 단위로 처리한다. 같은 칸 안에서 더 빨라지면 다시 본다.
+    const buckets: number[][] = [], done = new Int32Array(n).fill(INF), riding: number[] = [];
+    const reach = (stop: number, t: number) => {
+      time[stop] = t;
+      const b = Math.floor(t / BUCKET);
+      while (buckets.length <= b) buckets.push([]);
+      buckets[b].push(stop);
+    };
+    for (const { stop, time: t } of seeds) if (t < time[stop]) reach(stop, t);
+    for (let b = 0; b < buckets.length; b++) for (let i = 0; i < buckets[b].length; i++) {
+      const s = buckets[b][i], now = time[s];
+      if (now >= done[s]) continue;
+      done[s] = now;
+      for (let w = net.walkFirst[s]; w < net.walkFirst[s + 1]; w++) {
+        const u = net.walkTo[w], t = now + net.walkTime[w];
+        if (t >= time[u]) continue;
+        walkedFrom[u] = s; rodeFrom[u] = -1;
+        reach(u, t);
+      }
+      for (let k = entryFirst[s]; k < entryFirst[s + 1]; k++) {
+        const e = entries[k], t = now + net.board[e];
+        if (t >= aboard[e]) continue;
+        aboard[e] = t; previous[e] = -1;
+        riding.push(e);
+        while (riding.length) {
+          // 갈림길이 아니면 한 번에 끝까지 간다.
+          for (let f = riding.pop()!; f >= 0;) {
+            const stop = net.at[f], out = aboard[f] + net.leave[f];
+            if (out < time[stop]) { rodeFrom[stop] = f; walkedFrom[stop] = -1; reach(stop, out); }
+            let onward = -1;
+            for (let l = net.linkFirst[f]; l < net.linkFirst[f + 1]; l++) {
+              const g = net.linkTo[l], a = aboard[f] + net.linkTime[l];
+              if (a >= aboard[g]) continue;
+              aboard[g] = a; previous[g] = f;
+              if (onward < 0) onward = g;
+              else riding.push(g);
+            }
+            f = onward;
+          }
+        }
+      }
+    }
+    return { time, walkedFrom, rodeFrom, previous, aboard };
+  }
+
+  /** @internal */
+  placeAccess(place: number): { stop: number; time: number }[] {
+    return this.near[place];
+  }
+}
+
+interface Labels {
+  time: Int32Array;
+  walkedFrom: Int32Array;
+  /** 내린 정차. 걸어서 왔으면 -1 */
+  rodeFrom: Int32Array;
+  previous: Int32Array;
+  aboard: Int32Array;
+}
+
+/** 한 사람이 출발지에서 대중교통으로 갈 수 있는 모든 곳 */
+export class Journey {
+  readonly labels: Labels;
+  /** 장소마다 걸리는 시간. 갈 수 없으면 INF */
+  readonly placeTimes: Int32Array;
+  private readonly lastStop: Int32Array;
+  private readonly finder: TransitFinder;
+  private readonly start: [number, number];
+
+  constructor(finder: TransitFinder, lon: number, lat: number, seeds: { stop: number; time: number }[]) {
+    this.finder = finder;
+    this.start = [lon, lat];
+    this.labels = finder.search(seeds);
+    this.lastStop = new Int32Array(finder.places.length).fill(-1);
+    this.placeTimes = Int32Array.from(finder.places, (p, i) => {
+      const direct = metersBetween(lon * 1e5, lat * 1e5, p.x * 1e5, p.y * 1e5);
+      let best = direct <= 2000 ? walkTime(direct) : INF;
+      for (const { stop, time } of finder.placeAccess(i)) {
+        const t = this.labels.time[stop] + time;
+        if (t < best) { best = t; this.lastStop[i] = stop; }
+      }
+      return best;
+    });
+  }
+
+  /** 장소까지 어떻게 가는지 구간별로 돌려준다. */
+  legs(place: number): Leg[] {
+    const { net, places } = this.finder, { time, walkedFrom, rodeFrom, previous, aboard } = this.labels, { stops } = net;
+    const at = (s: number): [number, number] => [stops.x[s] / 1e5, stops.y[s] / 1e5];
+    const target = places[place], legs: Leg[] = [];
+    const walk = (from: string, to: string, t: number, a: [number, number], b: [number, number]) => {
+      const last = legs.at(-1);
+      // 뒤에서부터 만들므로 이어지는 걷기는 앞에 붙인다.
+      if (last?.kind === 'walk') { last.from = from; last.minutes += t / 600; last.points.unshift(a); }
+      else legs.push({ kind: 'walk', line: '', from, to, minutes: t / 600, points: [a, b] });
+    };
+    let s = this.lastStop[place];
+    if (this.placeTimes[place] >= INF) return [];
+    if (s < 0) walk('출발지', target.name, this.placeTimes[place], this.start, [target.x, target.y]);
+    else walk(stops.name[s], target.name, this.placeTimes[place] - time[s], at(s), [target.x, target.y]);
+    while (s >= 0) {
+      if (rodeFrom[s] >= 0) {
+        let e = rodeFrom[s];
+        const points = [at(s)];
+        while (previous[e] >= 0) { e = previous[e]; points.push(at(net.at[e])); }
+        const from = net.at[e], run = this.runOf(e), line = net.runLine[run];
+        legs.push({ kind: line < net.railLines ? 'subway' : 'bus', line: net.lines[line], from: stops.name[from], to: stops.name[s], minutes: (time[s] - (aboard[e] - net.board[e])) / 600, points: points.reverse() });
+        s = from;
+      } else if (walkedFrom[s] >= 0) {
+        walk(stops.name[walkedFrom[s]], stops.name[s], time[s] - time[walkedFrom[s]], at(walkedFrom[s]), at(s));
+        s = walkedFrom[s];
+      } else {
+        walk('출발지', stops.name[s], time[s], this.start, at(s));
+        break;
+      }
+    }
+    return legs.reverse();
+  }
+
+  private runOf(entry: number): number {
+    const { runFirst } = this.finder.net;
+    let lo = 0, hi = runFirst.length - 2;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (runFirst[mid] <= entry) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+}
+
+/** 사람마다 장소별 시간이 있을 때 좋은 순서로 accept에 넘긴다. node는 장소 번호다. */
+export function rankPlaces(times: ArrayLike<number>[], goal: Goal, accept: (m: Meeting) => boolean): void {
+  const list: { node: number; max: number; sum: number }[] = [];
+  for (let p = 0; p < times[0].length; p++) {
+    let max = 0, sum = 0;
+    for (const t of times) { max = Math.max(max, t[p]); sum += t[p]; }
+    if (max < INF) list.push({ node: p, max, sum });
+  }
+  list.sort(goal === 'fair' ? (a, b) => a.max - b.max || a.sum - b.sum : (a, b) => a.max + a.sum - b.max - b.sum);
+  for (const { node } of list) if (!accept({ node, times: times.map((t) => t[node]) })) return;
+}
+
+const VERSION = 1;
+
+export function encodeTransit(t: TransitNetwork): Uint8Array {
+  const bytes: number[] = [];
+  const uint = (v: number) => { while (v > 127) { bytes.push((v & 127) | 128); v >>>= 7; } bytes.push(v); };
+  const sint = (v: number) => uint(v < 0 ? -v * 2 - 1 : v * 2);
+  const delta = (a: Int32Array) => { uint(a.length); let p = 0; for (const v of a) { sint(v - p); p = v; } };
+  const plain = (a: ArrayLike<number>) => { uint(a.length); for (let i = 0; i < a.length; i++) uint(a[i]); };
+  const text = (list: string[]) => { const b = new TextEncoder().encode(list.join('\n')); uint(b.length); for (const c of b) bytes.push(c); };
+  uint(VERSION);
+  uint(t.railLines);
+  text(t.lines); text(t.stops.name);
+  delta(t.stops.x); delta(t.stops.y); plain(t.stops.station);
+  delta(t.walkFirst); delta(t.walkTo); plain(t.walkTime);
+  delta(t.runFirst); delta(t.runLine); delta(t.at); plain(t.board); plain(t.leave);
+  delta(t.linkFirst); delta(t.linkTo); plain(t.linkTime);
+  return Uint8Array.from(bytes);
+}
+
+export function decodeTransit(buf: Uint8Array): TransitNetwork {
+  let p = 0;
+  const uint = () => { let x = 0; for (let s = 0; ; s += 7) { const c = buf[p++]; x |= (c & 127) << s; if (c < 128) return x; } };
+  const sint = () => { const x = uint(); return x & 1 ? -((x + 1) >>> 1) : x >>> 1; };
+  const delta = () => { const a = new Int32Array(uint()); for (let i = 0, v = 0; i < a.length; i++) a[i] = v += sint(); return a; };
+  const plain = () => { const a = new Int32Array(uint()); for (let i = 0; i < a.length; i++) a[i] = uint(); return a; };
+  const text = () => { const len = uint(); const s = new TextDecoder().decode(buf.subarray(p, p + len)); p += len; return s.split('\n'); };
+  if (uint() !== VERSION) throw new Error('대중교통 데이터 버전이 앱과 맞지 않습니다');
+  const railLines = uint(), lines = text(), name = text();
+  return {
+    railLines, lines, stops: { name, x: delta(), y: delta(), station: Uint8Array.from(plain()) },
+    walkFirst: delta(), walkTo: delta(), walkTime: plain(),
+    runFirst: delta(), runLine: delta(), at: delta(), board: plain(), leave: plain(),
+    linkFirst: delta(), linkTo: delta(), linkTime: plain(),
+  };
+}

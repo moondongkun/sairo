@@ -1,4 +1,4 @@
-import type { Goal, Meeting, MeetingFinder } from './meet.ts';
+import type { Meeting } from './meet.ts';
 
 export interface Place {
   name: string;
@@ -24,12 +24,15 @@ export function placesByNode(places: Place[]): Map<number, Place> {
   return map;
 }
 
+/** 좋은 장소부터 차례로 넘겨 주는 탐색. MeetingFinder.search나 rankPlaces를 쓴다. */
+export type Search = (accept: (m: Meeting) => boolean) => void;
+
 /** 첫 번째는 항상 정확한 최적해다. 나머지는 서로 떨어진 대안이다. */
-export function recommend(finder: MeetingFinder, places: Map<number, Place>, sources: number[], goal: Goal): Recommendation[] {
+export function recommend(search: Search, placeOf: (node: number) => Place): Recommendation[] {
   const found: (Meeting & { place: Place })[] = [];
   const late = (m: Meeting) => Math.max(...m.times);
-  finder.search(sources, goal, (m) => {
-    found.push({ ...m, place: places.get(m.node)! });
+  search((m) => {
+    found.push({ ...m, place: placeOf(m.node) });
     // 가장 좋은 곳보다 5분(장거리는 10%) 넘게 늦어지면 충분히 봤다.
     return found.length < 60 && (found.length < 12 || late(m) <= late(found[0]) + Math.max(3000, late(found[0]) * 0.1));
   });
