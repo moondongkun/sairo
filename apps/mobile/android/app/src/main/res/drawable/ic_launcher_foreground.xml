@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 두 빛이 길을 따라와 만나는 곳이 희게 빛난다 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M31,38 V49 Q31,61 43,61 H54" android:strokeColor="#FF6A5C" android:strokeWidth="7" android:strokeLineCap="round" />
+    <path android:pathData="M77,38 V49 Q77,61 65,61 H54" android:strokeColor="#3FB4FF" android:strokeWidth="7" android:strokeLineCap="round" />
+    <path android:pathData="M54,50 a11,11 0 1,0 0.01,0 z" android:fillColor="#FFFFFF" />
+</vector>

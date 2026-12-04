@@ -23,7 +23,10 @@ async function loadStyle(): Promise<StyleSpecification> {
       else if (layer.type === 'fill') layer.paint = { 'fill-color': water ? '#0a1426' : '#13223b', 'fill-opacity': water ? 1 : 0.5 };
       else if (layer.type === 'line') layer.paint = { ...layer.paint, 'line-color': water ? '#0a1426' : layer.id.includes('boundary') ? '#33496b' : '#22344f' };
       else if (layer.type === 'symbol') {
-        if (layer.layout?.['text-field']) layer.layout['text-field'] = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+        if (layer.layout?.['text-field']) {
+          layer.layout['text-field'] = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+          delete layer.layout['icon-image'];
+        }
         layer.paint = { 'text-color': '#93a7c4', 'text-halo-color': NIGHT, 'text-halo-width': 1.2 };
       }
     }
@@ -65,19 +68,16 @@ export class Scene {
     this.map.remove();
   }
 
-  setStarts(people: { spot: Spot | null; color: string }[], padding: Padding): void {
+  setStarts(people: { spot: Spot | null; color: string }[]): void {
     this.starts.forEach((m) => m.remove());
     this.starts = [];
-    const points: [number, number][] = [];
     for (const { spot, color } of people) {
       if (!spot) continue;
       const element = document.createElement('div');
       element.className = 'start';
       element.style.background = color;
-      points.push([spot.lon, spot.lat]);
       this.starts.push(new Marker({ element }).setLngLat([spot.lon, spot.lat]).addTo(this.map));
     }
-    this.fit(points, padding);
   }
 
   fit(points: [number, number][], padding: Padding): void {
@@ -108,7 +108,7 @@ export class Scene {
       });
     }
     this.wave.now = found.until * 2;
-    this.wave.rest = 0.16;
+    this.wave.rest = 0.1;
     this.map.triggerRepaint();
   }
 

@@ -13,7 +13,6 @@ export interface Option {
 }
 export interface Found {
   options: Option[];
-  searchMs: number;
   /** 사람별 [x0, y0, x1, y1, t0, t1, 굵기] 묶음. 좌표는 anchor 기준 메르카토르 */
   waves: Float32Array[];
   anchor: [number, number];

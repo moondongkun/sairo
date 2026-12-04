@@ -63,12 +63,8 @@ export function App() {
     const wide = innerWidth >= 800;
     return { top: 90, right: 50, left: wide ? 440 : 50, bottom: wide ? 60 : Math.min(innerHeight * 0.6, (panel.current?.offsetHeight || 340) + 40) };
   };
-  const update = (next: Person[]) => {
-    setPeople(next);
-    scene.current?.setStarts(next, padding());
-  };
   const choose = (spot: Spot) => {
-    update(people.map((p, i) => (i === active ? { ...p, spot } : p)));
+    setPeople(people.map((p, i) => (i === active ? { ...p, spot } : p)));
     history.back();
   };
 
@@ -94,6 +90,11 @@ export function App() {
     w.addEventListener('message', listen);
     w.postMessage({ id, goal, spots: people.map((p) => p.spot!) } satisfies Request);
   };
+  useEffect(() => scene.current?.setStarts(people), [people]);
+  // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다.
+  useEffect(() => {
+    if (view === 'edit') scene.current?.fit(people.flatMap((p) => (p.spot ? [[p.spot.lon, p.spot.lat] as [number, number]] : [])), padding());
+  }, [view, people]);
   useEffect(() => {
     if (view === 'result' && found) scene.current?.showOption(found.options[option], colors, padding());
   }, [view, option, found]);
@@ -123,7 +124,7 @@ export function App() {
                     <span className={p.spot ? '' : 'empty'}>{p.spot?.label ?? '출발지 입력'}</span>
                   </button>
                   {people.length > 2 && (
-                    <button className="remove" aria-label={`${p.spot?.label ?? '빈 출발지'} 빼기`} onClick={() => update(people.filter((_, j) => j !== i))}>빼기</button>
+                    <button className="remove" aria-label={`${p.spot?.label ?? '빈 출발지'} 빼기`} onClick={() => setPeople(people.filter((_, j) => j !== i))}>빼기</button>
                   )}
                 </li>
               ))}

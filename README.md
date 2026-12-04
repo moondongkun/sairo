@@ -13,3 +13,28 @@
 | [docs/decisions.md](docs/decisions.md) | 결정과 이유 |
 
 도로 데이터: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+
+## 성능
+
+전국 교차점 90만 개에서 탐색의 95%가 1ms 안에 끝난다(PC 기준). 504개 질의에서 다익스트라 정답과 모두 일치했다. 자세한 비교는 [bench/results/latest.md](bench/results/latest.md)에 있다.
+
+## 실행
+
+Node 24 이상이 필요하다. 도로 데이터는 Git에 없으므로 처음 한 번 만든다(약 1분).
+
+1. [south-korea-latest.osm.pbf](https://download.geofabrik.de/asia/south-korea.html)를 `data/raw/`에 받는다.
+2. 아래를 실행한다.
+
+```
+npm install
+npm run graph
+npm run dev -w apps/mobile
+```
+
+안드로이드 APK는 JDK 21과 Android SDK가 있을 때 만든다.
+
+```
+npm run android -w apps/mobile
+cd apps/mobile/android
+./gradlew assembleDebug
+```

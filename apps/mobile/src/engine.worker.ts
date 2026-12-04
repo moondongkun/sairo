@@ -28,9 +28,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   const sources = spots.map((s) => nearestNode(g, s.lon, s.lat));
   const index = sources.indexOf(-1);
   if (index >= 0) return post({ type: 'problem', id, problem: { kind: 'off-road', index } });
-  const start = performance.now();
   const picked = recommend(finder, byNode, sources, goal);
-  const searchMs = performance.now() - start;
   if (!picked.length) return post({ type: 'problem', id, problem: { kind: 'no-route' } });
 
   const dist = sources.map((s) => allDistances(finder.h, s));
@@ -42,7 +40,7 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   const until = Math.max(1, ...picked[0].times.map((t) => t / 600));
   const anchor = mercator(g.x[sources[0]], g.y[sources[0]]);
   const waves = dist.map((d) => wave(d, until * 600, Math.floor(260_000 / dist.length), anchor));
-  const found: Found = { options, searchMs, waves, anchor, until };
+  const found: Found = { options, waves, anchor, until };
   post({ type: 'found', id, found }, waves.map((w) => w.buffer as ArrayBuffer));
 };
 
