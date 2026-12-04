@@ -1,0 +1,135 @@
+import { AttributionControl, LngLatBounds, Map as GlMap, Marker, setWorkerUrl, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl';
+import mapWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import type { Found, Option, Spot } from './protocol';
+import { WaveLayer } from './wave';
+
+setWorkerUrl(mapWorker);
+
+export interface Padding { top: number; bottom: number; left: number; right: number }
+
+const NIGHT = '#101d33';
+/** 지도를 못 받아도 도로 위의 빛은 그릴 수 있다. */
+const EMPTY: StyleSpecification = { version: 8, sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': NIGHT } }] };
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+async function loadStyle(): Promise<StyleSpecification> {
+  try {
+    const response = await fetch('https://tiles.openfreemap.org/styles/dark', { signal: AbortSignal.timeout(6000) });
+    if (!response.ok) return EMPTY;
+    const style: StyleSpecification = await response.json();
+    for (const layer of style.layers) {
+      const water = layer.id.includes('water');
+      if (layer.type === 'background') layer.paint = { 'background-color': NIGHT };
+      else if (layer.type === 'fill') layer.paint = { 'fill-color': water ? '#0a1426' : '#13223b', 'fill-opacity': water ? 1 : 0.5 };
+      else if (layer.type === 'line') layer.paint = { ...layer.paint, 'line-color': water ? '#0a1426' : layer.id.includes('boundary') ? '#33496b' : '#22344f' };
+      else if (layer.type === 'symbol') {
+        if (layer.layout?.['text-field']) layer.layout['text-field'] = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
+        layer.paint = { 'text-color': '#93a7c4', 'text-halo-color': NIGHT, 'text-halo-width': 1.2 };
+      }
+    }
+    return style;
+  } catch {
+    return EMPTY;
+  }
+}
+
+/** 지도와 그 위의 모든 표시를 맡는다. */
+export class Scene {
+  readonly map: GlMap;
+  private readonly wave = new WaveLayer();
+  private readonly loaded: Promise<void>;
+  private starts: Marker[] = [];
+  private meeting: Marker | null = null;
+  private frame = 0;
+
+  private constructor(container: HTMLElement, style: StyleSpecification) {
+    this.map = new GlMap({ container, style, center: [127.4, 36.6], zoom: 6.3, minZoom: 5, maxPitch: 0, dragRotate: false, attributionControl: false, maxBounds: [[121, 31], [134, 41]] });
+    this.map.addControl(new AttributionControl({ compact: true, customAttribution: style === EMPTY ? '© OpenStreetMap contributors' : undefined }), 'top-left');
+    this.map.touchZoomRotate.disableRotation();
+    this.loaded = new Promise((done) => this.map.once('load', () => {
+      this.map.addLayer(this.wave);
+      this.map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
+      this.map.addLayer({ id: 'routes-edge', type: 'line', source: 'routes', layout, paint: { 'line-color': NIGHT, 'line-width': 9 } });
+      this.map.addLayer({ id: 'routes', type: 'line', source: 'routes', layout, paint: { 'line-color': ['get', 'color'], 'line-width': 5 } });
+      done();
+    }));
+  }
+
+  static async create(container: HTMLElement): Promise<Scene> {
+    return new Scene(container, await loadStyle());
+  }
+
+  destroy(): void {
+    cancelAnimationFrame(this.frame);
+    this.map.remove();
+  }
+
+  setStarts(people: { spot: Spot | null; color: string }[], padding: Padding): void {
+    this.starts.forEach((m) => m.remove());
+    this.starts = [];
+    const points: [number, number][] = [];
+    for (const { spot, color } of people) {
+      if (!spot) continue;
+      const element = document.createElement('div');
+      element.className = 'start';
+      element.style.background = color;
+      points.push([spot.lon, spot.lat]);
+      this.starts.push(new Marker({ element }).setLngLat([spot.lon, spot.lat]).addTo(this.map));
+    }
+    this.fit(points, padding);
+  }
+
+  fit(points: [number, number][], padding: Padding): void {
+    if (!points.length) return;
+    const bounds = new LngLatBounds(points[0], points[0]);
+    for (const p of points) bounds.extend(p);
+    this.map.fitBounds(bounds, { padding, maxZoom: 14, duration: calm() ? 0 : 700 });
+  }
+
+  /** 빛이 퍼지는 과정을 재생한다. tick에는 지난 이동시간(분)을 넘긴다. */
+  async play(found: Found, colors: string[], tick: (minutes: number) => void): Promise<void> {
+    await this.loaded;
+    this.clearResult();
+    this.wave.show(found, colors);
+    if (!calm()) {
+      this.wave.rest = 0.3;
+      const start = performance.now() + 500;
+      await new Promise<void>((done) => {
+        const step = (now: number) => {
+          const t = Math.min(1, Math.max(0, (now - start) / 3600));
+          this.wave.now = found.until * t;
+          tick(this.wave.now);
+          this.map.triggerRepaint();
+          if (t < 1) this.frame = requestAnimationFrame(step);
+          else done();
+        };
+        this.frame = requestAnimationFrame(step);
+      });
+    }
+    this.wave.now = found.until * 2;
+    this.wave.rest = 0.16;
+    this.map.triggerRepaint();
+  }
+
+  showOption(option: Option, colors: string[], padding: Padding): void {
+    (this.map.getSource('routes') as GeoJSONSource).setData({
+      type: 'FeatureCollection',
+      features: option.routes.map((coordinates, i) => ({ type: 'Feature', properties: { color: colors[i] }, geometry: { type: 'LineString', coordinates } })),
+    });
+    this.meeting?.remove();
+    const element = document.createElement('div');
+    element.className = 'meeting';
+    element.textContent = option.name;
+    this.meeting = new Marker({ element, anchor: 'bottom' }).setLngLat([option.lon, option.lat]).addTo(this.map);
+    this.fit([[option.lon, option.lat], ...option.routes.flat()], padding);
+  }
+
+  clearResult(): void {
+    cancelAnimationFrame(this.frame);
+    this.wave.clear();
+    this.meeting?.remove();
+    this.meeting = null;
+    (this.map.getSource('routes') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+  }
+}
