@@ -36,6 +36,15 @@ export function buildHierarchy(n: number, edges: Edges, rank: Int32Array): { hie
   return { hierarchy, newId };
 }
 
+/** 이미 계층 순서로 번호가 매겨진 도로망(앱에 싣는 데이터)에서 계층을 만든다. */
+export function buildOrdered(n: number, edges: Edges): Hierarchy {
+  const id = Int32Array.from({ length: n }, (_, v) => v);
+  const { first, head } = contract(n, edges, id);
+  const h: Hierarchy = { n, first, head, up: new Int32Array(head.length), down: new Int32Array(head.length) };
+  customize(h, edges, id);
+  return h;
+}
+
 function contract(n: number, edges: Edges, id: Int32Array) {
   const start = new Int32Array(n + 1);
   const m = edges.tail.length;

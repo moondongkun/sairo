@@ -1,7 +1,10 @@
 import { INF, type Hierarchy } from './cch.ts';
 
-/** fair: 가장 늦는 사람의 시간 최소(동점이면 합계). total: 합계 최소. */
-export type Goal = 'fair' | 'total';
+/**
+ * fair: 가장 늦는 사람의 시간 최소(동점이면 합계).
+ * quick: 합계 + 가장 늦는 사람의 시간 최소. 합계만 쓰면 2명일 때 한쪽 집 앞이 답이 된다.
+ */
+export type Goal = 'fair' | 'quick';
 
 export interface Meeting {
   node: number;
@@ -227,7 +230,7 @@ export class MeetingFinder {
       sum += d;
     }
     if (max >= INF) return Infinity;
-    return goal === 'fair' ? max * FAIR_SCALE + sum : sum;
+    return goal === 'fair' ? max * FAIR_SCALE + sum : sum + max;
   }
 }
 

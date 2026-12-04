@@ -53,12 +53,12 @@ test('무작위 질의 10,000개에서 다익스트라 정답과 같다', () => 
     const all = Array.from({ length: net.n }, (_, s) => { const d = new Int32Array(net.n); dijkstra(g, s, d); return d; });
     for (let q = 0; q < 20; q++, queries++) {
       const sources = Array.from({ length: 1 + Math.floor(rnd() * 8) }, () => Math.floor(rnd() * net.n));
-      const goal: Goal = rnd() < 0.5 ? 'fair' : 'total';
+      const goal: Goal = rnd() < 0.5 ? 'fair' : 'quick';
       const expected = places
         .map((p) => sources.map((s) => all[s][p]))
         .filter((t) => t.every((x) => x < INF))
         .map((t) => ({ max: Math.max(...t), sum: t.reduce((a, b) => a + b, 0) }))
-        .sort((a, b) => (goal === 'fair' ? a.max - b.max || a.sum - b.sum : a.sum - b.sum));
+        .sort((a, b) => (goal === 'fair' ? a.max - b.max || a.sum - b.sum : a.sum + a.max - b.sum - b.max));
       const actual: { max: number; sum: number }[] = [];
       finder.search(sources, goal, (m) => {
         assert.deepEqual(m.times, sources.map((s) => all[s][m.node]));
@@ -66,7 +66,7 @@ test('무작위 질의 10,000개에서 다익스트라 정답과 같다', () => 
         return true;
       });
       // 첫 장소만이 아니라 전체 순위가 같아야 한다.
-      assert.deepEqual(actual.map((x) => (goal === 'fair' ? x : x.sum)), expected.map((x) => (goal === 'fair' ? x : x.sum)));
+      assert.deepEqual(actual.map((x) => (goal === 'fair' ? x : x.sum + x.max)), expected.map((x) => (goal === 'fair' ? x : x.sum + x.max)));
       const fairest = expected.length ? Math.min(...expected.map((x) => x.max)) : INF;
       if (!expected.length) unreachable++;
       assert.equal(together.run(sources), fairest);
