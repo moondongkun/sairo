@@ -1,40 +1,123 @@
-# 사이쯤
+<h1 align="center">사이쯤</h1>
 
-두 명 이상이 각자 출발할 때, 실제 도로 이동시간을 기준으로 공평한 만남 장소를 찾는 국내용 앱.
+<p align="center"><strong>우리 사이쯤에서 만나요.</strong><br />Finds the fairest place in Korea for a group to meet, by bus, subway or car.</p>
 
-- 탐색은 서버 없이 기기 안에서 실행한다.
-- 안드로이드 앱과 웹사이트가 같은 코드를 쓴다.
+<p align="center">
+  <a href="https://github.com/moondongkun/saijjeum/actions/workflows/app-ci.yaml">Download the APK from the latest App CI run</a> ·
+  <a href="docs/algorithm.md">How the search works</a> ·
+  <a href="bench/accuracy/README.md">Travel-time accuracy</a>
+</p>
 
-| 문서 | 내용 |
-|---|---|
-| [docs/research.md](docs/research.md) | 길찾기 알고리즘, 오픈소스, 지도 API 조사 |
-| [docs/algorithm.md](docs/algorithm.md) | 중간지점 탐색 알고리즘 |
-| [bench/CRITERIA.md](bench/CRITERIA.md) | 실행 전에 정한 통과 기준 |
-| [docs/decisions.md](docs/decisions.md) | 결정과 이유 |
+사이쯤 is an Android app for two to six people deciding where to meet. Each person enters where they start and how they travel. The app finds the place where the person with the longest trip still arrives soonest, and shows why on a map: each person's reach spreads along real roads and transit lines, and where the lights overlap they turn white.
 
-도로 데이터: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL).
+The search runs on the phone. Starting points never leave the device, and the app works without a network once installed. The interface is in Korean.
 
-## 성능
+## Screenshots
 
-전국 교차점 90만 개에서 탐색의 95%가 1ms 안에 끝난다(PC 기준). 504개 질의에서 다익스트라 정답과 모두 일치했다. 자세한 비교는 [bench/results/latest.md](bench/results/latest.md)에 있다.
+| Who starts where | Search in progress | Bus and subway | Subway and car together |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/readme/start.png" alt="Three people entered, two by transit and one by car" width="190" /> | <img src="docs/readme/search.png" alt="Coloured light spreading from each start along roads and subway lines" width="190" /> | <img src="docs/readme/transit-result.png" alt="Two people meeting at 신대방역 by line 2 in 25 and 23 minutes" width="190" /> | <img src="docs/readme/mixed-result.png" alt="Three people meeting at 왕십리역, two by subway and one by car" width="190" /> |
 
-## 실행
+## Features
 
-Node 24 이상이 필요하다. 도로 데이터는 Git에 없으므로 처음 한 번 만든다(약 1분).
+- **Two goals:** 공평하게 minimises the longest trip; 빠르게 balances the longest trip and the total.
+- **Per-person travel mode:** 대중교통 (bus, subway and walking) or 자동차, mixed freely in one search.
+- **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests a busier one within a few minutes, and another option further away.
+- **Directions:** the lines each person takes, and a link to that person's route in Kakao Map.
+- **Offline:** the road and transit networks ship inside the app. Without a network the app draws its own roads instead of the background map.
+- **Accessibility:** large touch targets, screen-reader labels, and no animation when reduced motion is on.
 
-1. [south-korea-latest.osm.pbf](https://download.geofabrik.de/asia/south-korea.html)를 `data/raw/`에 받는다.
-2. 아래를 실행한다.
+## How It Works
 
-```
+| | Driving | Bus and subway |
+| --- | --- | --- |
+| Network | 906,316 junctions from OpenStreetMap (8.2 MB) | 38,728 stops, 3,808 lines (1.4 MB) |
+| Search | Customizable Contraction Hierarchy, then a best-first search over its separator tree that skips every region which cannot beat the best place found so far | A RAPTOR-style scan of whole lines, processed in one-minute buckets of arrival time |
+| Speed (laptop) | Under 1 ms median for 2–6 people | 17 ms per person |
+| Exactness | Same result as Dijkstra in 10,000 random and 504 nationwide queries | Same as Dijkstra in 10,000 random queries |
+
+The driving search was compared with four other exact methods, including RPHAST, the fastest of them. See [bench/results/latest.md](bench/results/latest.md) and [docs/algorithm.md](docs/algorithm.md).
+
+Travel times are weekday daytime estimates, calibrated against measured bus times, subway timetables and predicted driving times. Held-out driving trips are still 17% short on average. See [bench/accuracy/README.md](bench/accuracy/README.md).
+
+## Getting Started
+
+### Install the app
+
+Open the latest successful [App CI run](https://github.com/moondongkun/saijjeum/actions/workflows/app-ci.yaml), download the `saijjeum-debug-apk` artifact and install it on an Android 8.0 (API 26) or later phone. It is a debug build, so Android asks to allow installs from that source.
+
+### Build from source
+
+Requirements: **Node.js 24**, and for the Android app **JDK 21** and the **Android SDK 37** (Android Studio includes both).
+
+```bash
+git clone https://github.com/moondongkun/saijjeum.git
+cd saijjeum
 npm install
-npm run graph
-npm run dev -w apps/mobile
 ```
 
-안드로이드 APK는 JDK 21과 Android SDK가 있을 때 만든다.
+The networks are built from public data (about 420 MB of downloads, then about two minutes):
 
+```bash
+npm run data     # download sources into data/raw/
+npm run graph    # build roads, places and transit into data/graph/ and apps/mobile/public/graph/
 ```
-npm run android -w apps/mobile
-cd apps/mobile/android
-./gradlew assembleDebug
+
+Members of this repository can skip both steps with `gh release download network-data --dir apps/mobile/public/graph`.
+
+Run the web version, or build the Android app:
+
+```bash
+npm run dev -w apps/mobile          # http://localhost:5173
+npm run android -w apps/mobile      # copy the web app into the Android project
+cd apps/mobile/android && ./gradlew assembleDebug
 ```
+
+On Windows, use `.\gradlew.bat`. Keep the checkout on a path without Korean characters; Gradle fails on such paths.
+
+## Testing
+
+| Command | What it checks |
+| --- | --- |
+| `npm test` | Engine: both searches against Dijkstra on random networks, data formats, recommendations |
+| `npm run e2e -w apps/mobile` | The app in a browser with the real networks: transit, mixed groups, unreachable groups, back navigation, no background map, reduced motion |
+| `npm run bench` | Speed and exactness of five driving searches on the nationwide network |
+| `node bench/accuracy/transit.ts` | Subway rides against real trains, and the bus model against measured times |
+
+[Engine CI](.github/workflows/engine-ci.yaml) runs the tests with coverage on every pull request. [App CI](.github/workflows/app-ci.yaml) runs the end-to-end tests and builds the APK.
+
+## Technology
+
+| Part | Stack |
+| --- | --- |
+| Search engine | TypeScript with typed arrays, no dependencies |
+| App | React 19, MapLibre GL 6 with a custom WebGL layer, Vite |
+| Android | Capacitor 9 |
+| Tests | Node test runner, Playwright |
+| Map tiles | [OpenFreeMap](https://openfreemap.org/), no API key |
+
+## Data Sources
+
+| Source | Use | Terms |
+| --- | --- | --- |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) via [Geofabrik](https://download.geofabrik.de/asia/south-korea.html) | Roads, places, subway lines outside Seoul and Busan, buses in other cities | © OpenStreetMap contributors, ODbL 1.0 |
+| [OpenFreeMap](https://openfreemap.org/) | Background map tiles | Attribution required, commercial use allowed |
+| 서울교통공사 [열차운행시각표](https://www.data.go.kr/data/15098251/fileData.do) | Lines 1–9 ride times and frequencies | 이용허락범위 제한 없음 |
+| 부산교통공사 [운행 정보](https://www.data.go.kr/data/15082980/fileData.do) | Busan lines 1–4 | 이용허락범위 제한 없음 |
+| 서울특별시 [버스노선별 정류소](https://data.seoul.go.kr/dataList/OA-1095/F/1/datasetView.do), [노선 기본정보](https://data.seoul.go.kr/dataList/OA-15262/F/1/datasetView.do), [구간별 운행시간](https://data.seoul.go.kr/dataList/OA-21217/F/1/datasetView.do) | Seoul bus routes, frequencies and measured times | 이용허락범위 제한 없음 |
+| 경기도 [BMS 노선 경유정류소](https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=TEXYY9BODHAA8QZ1ZZG233176356&infSeq=1), [노선 인가정보](https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=NY6BP8AQTV2KDB1EAJFK34349407&infSeq=1) | Gyeonggi bus routes (2023) | 상업적 이용 및 변경 허용 |
+| 인천광역시 [버스노선별 정류장](https://www.data.go.kr/data/15048265/fileData.do), 부산광역시 [버스노선별 승하차](https://www.data.go.kr/data/15123610/fileData.do), 대구광역시 [정류소별 노선별 배차간격](https://www.data.go.kr/data/15060936/fileData.do) | Bus routes in those cities | 이용허락범위 제한 없음 |
+| 국토교통부 [전국 버스정류장 위치정보](https://www.data.go.kr/data/15067528/fileData.do) | Stop locations | 이용허락범위 제한 없음 |
+
+The KTDB public-transport GTFS is not used, because its terms require prior approval for redistribution and commercial use. Raw downloads stay out of Git (`data/raw/`).
+
+## Project Documentation
+
+- [Algorithm](docs/algorithm.md) and [research notes](docs/research.md)
+- [Decisions](docs/decisions.md)
+- [Search benchmark](bench/results/latest.md) and [its pass criteria](bench/CRITERIA.md)
+- [Travel-time accuracy](bench/accuracy/README.md)
+
+## Author
+
+[Dongkun Moon](https://github.com/moondongkun)

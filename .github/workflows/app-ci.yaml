@@ -40,7 +40,23 @@ jobs:
       - name: Download network data
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download network-data --dir apps/mobile/public/graph
+        run: gh release download network-data --dir apps/mobile/public/graph --clobber
+
+      - name: Install browser for end-to-end tests
+        run: npx playwright install --with-deps chromium
+        working-directory: apps/mobile
+
+      - name: End-to-end tests
+        run: npm run e2e -w apps/mobile
+
+      - name: Upload end-to-end report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            apps/mobile/playwright-report
+            apps/mobile/test-results
 
       - name: Build web app
         run: npm run android -w apps/mobile
