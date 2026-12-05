@@ -1,7 +1,8 @@
-import { readCsv, readXlsx, type Row } from './table.ts';
+import { existsSync } from 'node:fs';
+import { readCsv, readXlsx, unzip, type Row } from './table.ts';
 import { readPbf, type Tags } from './pbf.ts';
 
-export interface Stop { name: string; x: number; y: number }
+export interface Stop { name: string; x: number; y: number; id?: string }
 /** 한 방향으로 운행하는 노선 하나. wait는 그 정류장에서 기다리는 평균 시간(초)이다. */
 export interface Service {
   mode: 'subway' | 'bus';
@@ -87,7 +88,7 @@ function summarize(name: string, trains: Call[][], places: Map<string, Stop[]>):
     const a = t[i], b = t[i + 1];
     if (a.leave < 7 * 3600 || a.leave >= 22 * 3600) continue;
     const key = `${index.get(a.name)},${index.get(b.name)}`;
-    ride.set(key, [...(ride.get(key) ?? []), b.arrive - a.leave + 30]);
+    ride.set(key, [...(ride.get(key) ?? []), b.leave - a.leave]);
     out.set(a.name, (out.get(a.name) ?? 0) + 1);
     into.set(b.name, (into.get(b.name) ?? 0) + 1);
   }
@@ -125,7 +126,7 @@ function busanMetro(places: Map<string, Stop[]>): Service[] {
     const part = (s: string) => s.split('+').map((x) => x.slice(x.indexOf('-') + 1));
     const names = part(r['운행구간정거장']), arrive = part(r['정거장도착시각']), leave = part(r['정거장출발시각']);
     const calls = names.map((name, i) => ({ name, arrive: seconds(arrive[i] || leave[i] || ''), leave: seconds(leave[i] || arrive[i] || '') })).filter((c) => Number.isFinite(c.leave) && Number.isFinite(c.arrive));
-    const line = `${r['노선명'].replace('부산 도시철도', '부산')}|${calls[0]?.name < (calls.at(-1)?.name ?? '') ? 'A' : 'B'}`;
+    const line = `${r['노선명'].replace('부산 도시철도', '부산')}|${+r['열차번호'] % 2}`; // 홀수와 짝수는 서로 반대 방향이다
     lines.set(line, [...(lines.get(line) ?? []), calls]);
   }
   return [...lines].flatMap(([key, trains]) => summarize(key.split('|')[0], trains, near) ?? []);
@@ -151,12 +152,42 @@ let nationwide: Row[] | null = null;
 const allStops = () => (nationwide ??= readCsv(new URL('transit/stops-nationwide.csv', raw)).filter((r) => +r['위도'] > 33 && +r['경도'] > 124));
 const toStop = (r: Row): Stop => ({ name: r['정류장명'], x: +r['경도'], y: +r['위도'] });
 
+/**
+ * 서울 버스의 정류장 사이 실제 운행시간(초). 평일 10~17시 값의 중앙값이다.
+ * 키는 `노선ID|출발정류장ID|도착정류장ID`
+ */
+export function seoulRunningTimes(): Map<string, number> {
+  const path = new URL('transit/seoul-bus-running-times.zip', raw), times = new Map<string, number[]>();
+  if (!existsSync(path)) return new Map();
+  for (const [, file] of unzip(path, /\.csv$/)) {
+    const lines = new TextDecoder('euc-kr').decode(file).split('\n');
+    const cells = (line: string) => line.replace(/\r$/, '').split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+    const head = cells(lines[0].trim()), at = (n: string) => head.indexOf(n), hours = [10, 11, 12, 13, 14, 15, 16].map((h) => at(`운행시간_${h}시`));
+    const [date, route, from, to] = ['기준_날짜', '노선_ID', '출발_정류장_ID', '도착_정류장_ID'].map(at);
+    for (let i = 1; i < lines.length; i++) {
+      const c = cells(lines[i]);
+      if (c.length < head.length) continue;
+      const day = new Date(`${c[date].slice(0, 4)}-${c[date].slice(4, 6)}-${c[date].slice(6, 8)}`).getDay();
+      if (day === 0 || day === 6) continue;
+      const key = `${c[route]}|${c[from]}|${c[to]}`, list = times.get(key) ?? times.set(key, []).get(key)!;
+      for (const h of hours) if (+c[h] > 0) list.push(+c[h]);
+    }
+  }
+  return new Map([...times].filter(([, t]) => t.length).map(([k, t]) => [k, median(t)]));
+}
+
 function seoulBus(): Service[] {
   const headway = new Map(readXlsx(new URL('transit/seoul-bus-routes.xlsx', raw)).map((r) => [r['ROUTE_ID'], +r['CARALC']]));
+  const measured = seoulRunningTimes();
   return [...groupBy(readXlsx(new URL('transit/seoul-bus-stops.xlsx', raw)), (r) => r['ROUTE_ID'])].flatMap(([id, rows]) => {
     if (PART_TIME.test(rows[0]['노선명'])) return [];
-    const stops = rows.sort((a, b) => +a['순번'] - +b['순번']).map((r) => ({ name: r['정류소명'], x: +r['X좌표'], y: +r['Y좌표'] })).filter((s) => s.x > 124);
-    return chain('bus', rows[0]['노선명'], stops, headway.get(id) || 12);
+    rows.sort((a, b) => +a['순번'] - +b['순번']);
+    const valid = rows.filter((r) => +r['X좌표'] > 124);
+    return chain('bus', rows[0]['노선명'], valid.map((r) => ({ name: r['정류소명'], x: +r['X좌표'], y: +r['Y좌표'], id: r['NODE_ID'] })), headway.get(id) || 12).map((s) => ({
+      ...s,
+      // 실제 운행시간이 있으면 쓴다.
+      rides: s.rides.map(([a, b]): [number, number, number] => [a, b, measured.get(`${id}|${s.stops[a].id}|${s.stops[b].id}`) ?? -1]),
+    }));
   });
 }
 

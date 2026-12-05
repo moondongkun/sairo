@@ -3,7 +3,7 @@ import { walkTime } from '../../packages/engine/src/index.ts';
 import { km, type Service, type Stop } from './services.ts';
 
 /** 시각표가 없는 구간의 시간을 거리로 추정하는 값. 시간은 초, 속도는 m/s */
-export const SPEEDS = { busDwell: 25, busCity: 6.2, busFar: 15, railDwell: 48, rail: 15.5 };
+export const SPEEDS = { busDwell: 51, busCity: 6.8, busFar: 15, railDwell: 60, rail: 15.5 };
 export function rideSeconds(mode: Service['mode'], kilometers: number, s = SPEEDS): number {
   const m = kilometers * 1000;
   if (mode === 'subway') return s.railDwell + m / s.rail;
@@ -11,7 +11,7 @@ export function rideSeconds(mode: Service['mode'], kilometers: number, s = SPEED
   return s.busDwell + Math.min(m, 1500) / s.busCity + Math.max(0, m - 1500) / s.busFar;
 }
 /** 거리 입구에서 승강장까지 들어가고 나오는 시간(초). 버스는 거의 없다. */
-const ENTER = { subway: 90, bus: 10 }, LEAVE = { subway: 70, bus: 1 };
+const ENTER = { subway: 90, bus: 10 }, LEAVE = { subway: 45, bus: 1 };
 
 export function buildTransit(services: Service[]): TransitNetwork {
   const stops: (Stop & { station: boolean })[] = [], grid = new Map<string, number[]>();
