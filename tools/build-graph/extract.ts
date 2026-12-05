@@ -2,9 +2,9 @@ import { readPbf, type Tags } from './pbf.ts';
 
 /** 도로 등급별 [교외 속도, 도심 속도, 화면 등급]. 낮 시간을 가정한 추정값(km/h)이며 실시간 교통이 아니다. */
 const ROADS: Record<string, [number, number, number]> = {
-  motorway: [95, 70, 0], motorway_link: [45, 30, 0], trunk: [72, 42, 1], trunk_link: [40, 25, 1],
-  primary: [58, 24, 2], primary_link: [35, 20, 2], secondary: [50, 22, 3], secondary_link: [30, 18, 3],
-  tertiary: [42, 19, 4], tertiary_link: [28, 16, 4], unclassified: [32, 15, 5], residential: [22, 12, 5], living_street: [14, 9, 5],
+  motorway: [95, 52, 0], motorway_link: [45, 22, 0], trunk: [72, 32, 1], trunk_link: [40, 19, 1],
+  primary: [58, 19, 2], primary_link: [35, 16, 2], secondary: [50, 18, 3], secondary_link: [30, 14, 3],
+  tertiary: [42, 15, 4], tertiary_link: [28, 13, 4], unclassified: [32, 12, 5], residential: [22, 10, 5], living_street: [14, 7, 5],
 };
 /** 신호등에서 평균적으로 기다리는 시간(초). 교차로 한 곳에 신호등 점이 여러 개 있어 작게 잡는다. */
 const SIGNAL_DELAY = 9;

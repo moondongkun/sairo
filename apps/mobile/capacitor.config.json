@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.moondongkun.meetwave",
-  "appName": "Meetwave",
+  "appId": "io.github.moondongkun.saijjeum",
+  "appName": "사이쯤",
   "webDir": "dist",
   "backgroundColor": "#101d33",
   "plugins": { "SystemBars": { "style": "DARK" } }

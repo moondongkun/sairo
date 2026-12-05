@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildOutgoing, dijkstra } from '../../../bench/baselines.ts';
+import { decodeTransit, encodeTransit, INF, rankPlaces, TransitFinder, walkTime, type Place, type TransitNetwork } from '../src/index.ts';
+import { random } from './network.ts';
+
+/** 갈라지는 지하철, 순환 버스, 걷는 길이 섞인 대중교통망 */
+function randomTransit(rnd: () => number): TransitNetwork {
+  const int = (n: number) => Math.floor(rnd() * n), n = 5 + int(25), ints = (a: number[]) => Int32Array.from(a);
+  const walks = Array.from({ length: n }, () => [] as [number, number][]);
+  for (let i = int(n); i > 0; i--) { const a = int(n), b = int(n), t = 1 + int(300); if (a !== b) { walks[a].push([b, t]); walks[b].push([a, t]); } }
+  const runFirst = [0], runLine: number[] = [], at: number[] = [], board: number[] = [], leave: number[] = [], links: [number, number][][] = [];
+  const runs = 1 + int(8), railLines = int(runs + 1);
+  for (let r = 0; r < runs; r++) {
+    const len = 2 + int(8), base = at.length;
+    for (let i = 0; i < len; i++) {
+      at.push(int(n)); board.push(int(400)); leave.push(int(50));
+      links.push(i + 1 < len ? [[base + i + 1, 1 + int(200)]] : []);
+      if (r < railLines && rnd() < 0.3) links[base + i].push([base + int(len), 1 + int(200)]);
+    }
+    runFirst.push(at.length); runLine.push(r);
+  }
+  const csr = (lists: [number, number][][]) => { const first = [0]; for (const l of lists) first.push(first.at(-1)! + l.length); return { first: ints(first), to: ints(lists.flat().map((x) => x[0])), time: ints(lists.flat().map((x) => x[1])) }; };
+  const w = csr(walks), l = csr(links);
+  return {
+    stops: { x: ints(Array.from({ length: n }, (_, i) => 12700000 + i * 5000)), y: new Int32Array(n).fill(3750000), station: new Uint8Array(n), name: Array.from({ length: n }, (_, i) => `정류장${i}`) },
+    walkFirst: w.first, walkTo: w.to, walkTime: w.time, lines: Array.from({ length: runs }, (_, i) => `${i}번`), railLines,
+    runFirst: ints(runFirst), runLine: ints(runLine), at: ints(at), board: ints(board), leave: ints(leave), linkFirst: l.first, linkTo: l.to, linkTime: l.time,
+  };
+}
+
+/** 같은 망을 일반 그래프로 펼쳐 다익스트라로 푼다. */
+function oracle(t: TransitNetwork, source: number): Int32Array {
+  const n = t.stops.x.length, tail: number[] = [], head: number[] = [], time: number[] = [];
+  const add = (a: number, b: number, w: number) => { tail.push(a); head.push(b); time.push(w); };
+  for (let s = 0; s < n; s++) for (let w = t.walkFirst[s]; w < t.walkFirst[s + 1]; w++) add(s, t.walkTo[w], t.walkTime[w]);
+  t.at.forEach((s, e) => {
+    add(s, n + e, t.board[e]);
+    add(n + e, s, t.leave[e]);
+    for (let l = t.linkFirst[e]; l < t.linkFirst[e + 1]; l++) add(n + e, n + t.linkTo[l], t.linkTime[l]);
+  });
+  const dist = new Int32Array(n + t.at.length);
+  dijkstra(buildOutgoing(dist.length, Int32Array.from(tail), Int32Array.from(head), Int32Array.from(time), new Int32Array(tail.length).fill(INF)), source, dist);
+  return dist.subarray(0, n);
+}
+
+test('무작위 대중교통망 질의 10,000개에서 다익스트라 정답과 같다', () => {
+  const rnd = random(42);
+  for (let round = 0; round < 1000; round++) {
+    const net = randomTransit(rnd), finder = new TransitFinder(net, []);
+    for (let q = 0; q < 10; q++) {
+      const stop = Math.floor(rnd() * net.stops.x.length);
+      assert.deepEqual(finder.search([{ stop, time: 0 }]).time, Int32Array.from(oracle(net, stop)));
+    }
+  }
+});
+
+test('길 안내의 구간을 더하면 전체 시간과 같고 끊기지 않는다', () => {
+  const rnd = random(5);
+  let rides = 0;
+  for (let round = 0; round < 300; round++) {
+    const net = randomTransit(rnd), x = (i: number) => net.stops.x[i] / 1e5;
+    const places: Place[] = Array.from(net.stops.x, (_, i) => ({ name: `장소${i}`, kind: 'station', x: x(i), y: 37.5, food: 0 }));
+    const journey = new TransitFinder(net, places).from(x(0), 37.5)!;
+    places.forEach((_, p) => {
+      const legs = journey.legs(p);
+      if (journey.placeTimes[p] >= INF) return assert.deepEqual(legs, []);
+      assert.ok(Math.abs(legs.reduce((s, l) => s + l.minutes, 0) * 600 - journey.placeTimes[p]) < 1e-6);
+      legs.slice(1).forEach((l, i) => assert.deepEqual(l.points[0], legs[i].points.at(-1)));
+      rides += legs.filter((l) => l.kind !== 'walk').length;
+    });
+  }
+  assert.ok(rides > 1000);
+});
+
+test('저장한 대중교통망을 그대로 읽는다', () => {
+  const net = randomTransit(random(9));
+  assert.deepEqual(decodeTransit(encodeTransit(net)), net);
+});
+
+test('가까우면 걸어가고, 정류장이 없으면 출발할 수 없다', () => {
+  const net = randomTransit(random(3));
+  const finder = new TransitFinder(net, [{ name: '옆', kind: 'station', x: 127.001, y: 37.5, food: 0 }]);
+  const journey = finder.from(127, 37.5)!;
+  assert.ok(journey.placeTimes[0] <= walkTime(90));
+  assert.deepEqual(journey.legs(0).map((l) => l.kind), ['walk']);
+  assert.equal(finder.from(131.87, 37.24), null);
+});
+
+test('장소 순위는 기준에 따라 정해지고 갈 수 없는 곳은 빠진다', () => {
+  const order = (goal: 'fair' | 'quick') => { const out: number[] = []; rankPlaces([[30, 0, 29, 5], [30, 40, 31, INF]], goal, (m) => out.push(m.node) < 9); return out; };
+  assert.deepEqual(order('fair'), [0, 2, 1]);
+  assert.deepEqual(order('quick'), [1, 0, 2]);
+});

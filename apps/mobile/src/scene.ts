@@ -54,7 +54,8 @@ export class Scene {
       this.map.addSource('routes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       const layout = { 'line-cap': 'round', 'line-join': 'round' } as const;
       this.map.addLayer({ id: 'routes-edge', type: 'line', source: 'routes', layout, paint: { 'line-color': NIGHT, 'line-width': 9 } });
-      this.map.addLayer({ id: 'routes', type: 'line', source: 'routes', layout, paint: { 'line-color': ['get', 'color'], 'line-width': 5 } });
+      this.map.addLayer({ id: 'routes', type: 'line', source: 'routes', filter: ['!', ['get', 'walk']], layout, paint: { 'line-color': ['get', 'color'], 'line-width': 5 } });
+      this.map.addLayer({ id: 'routes-walk', type: 'line', source: 'routes', filter: ['get', 'walk'], layout, paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-dasharray': [0.1, 2] } });
       done();
     }));
   }
@@ -115,14 +116,14 @@ export class Scene {
   showOption(option: Option, colors: string[], padding: Padding): void {
     (this.map.getSource('routes') as GeoJSONSource).setData({
       type: 'FeatureCollection',
-      features: option.routes.map((coordinates, i) => ({ type: 'Feature', properties: { color: colors[i] }, geometry: { type: 'LineString', coordinates } })),
+      features: option.routes.flatMap((parts, i) => parts.map(({ points, walk }) => ({ type: 'Feature' as const, properties: { color: colors[i], walk }, geometry: { type: 'LineString' as const, coordinates: points } }))),
     });
     this.meeting?.remove();
     const element = document.createElement('div');
     element.className = 'meeting';
     element.textContent = option.name;
     this.meeting = new Marker({ element, anchor: 'bottom' }).setLngLat([option.lon, option.lat]).addTo(this.map);
-    this.fit([[option.lon, option.lat], ...option.routes.flat()], padding);
+    this.fit([[option.lon, option.lat], ...option.routes.flat().flatMap((p) => p.points)], padding);
   }
 
   clearResult(): void {

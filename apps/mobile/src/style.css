@@ -36,7 +36,8 @@ h1 { font-size: 22px; line-height: 1.35; font-weight: 600; letter-spacing: -0.02
 .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .where i, .field i { flex: none; width: 14px; height: 14px; border-radius: 50%; }
 .empty { color: var(--soft); }
-.remove { padding: 0 10px; color: var(--soft); font-size: 15px; }
+.mode { flex: none; width: 82px; border-radius: 12px; border: 1.5px solid var(--line); font-size: 15px; }
+.remove { padding: 0 6px; color: var(--soft); font-size: 15px; }
 .row { display: flex; gap: 10px; align-items: center; }
 .add { flex: none; padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--line); font-size: 15px; }
 .goal { margin-left: auto; display: flex; background: #e1e8f1; border-radius: 12px; padding: 3px; }
@@ -63,7 +64,9 @@ h1 { font-size: 22px; line-height: 1.35; font-weight: 600; letter-spacing: -0.02
 .options [aria-pressed='true'] { background: var(--field); border-color: var(--ink); }
 .times { display: grid; gap: 12px; }
 .times li { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; font-size: 16px; }
-.times span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.times a { min-width: 0; color: inherit; text-decoration: none; }
+.times small { display: block; font-size: 14px; line-height: 1.4; color: var(--soft); }
+.times span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .times b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .times i { grid-column: 1 / -1; height: 7px; border-radius: 4px; transition: width 0.35s; }
 
