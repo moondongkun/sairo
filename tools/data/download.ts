@@ -22,6 +22,8 @@ const SEOUL: [string, string, string, string][] = [
   ['OA-1095', '61', '2', 'seoul-bus-stops.xlsx'],
   ['OA-15262', '25', '2', 'seoul-bus-routes.xlsx'],
   ['OA-12034', '9', '1', 'seoul-metro-segments.csv'],
+  // 정류장 사이 실제 운행시간(시간대별, 한 주)
+  ['OA-21217', '261130', '3', 'seoul-bus-running-times.zip'],
 ];
 
 async function save(name: string, request: () => Promise<Response>): Promise<void> {

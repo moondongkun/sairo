@@ -27,17 +27,7 @@ export function readCsv(path: URL): Row[] {
 
 /** 엑셀 파일의 첫 시트를 읽는다. */
 export function readXlsx(path: URL): Row[] {
-  const zip = readFileSync(path), files = new Map<string, Buffer>();
-  let end = zip.length - 22;
-  while (zip.readUInt32LE(end) !== 0x06054b50) end--;
-  let p = zip.readUInt32LE(end + 16);
-  for (let i = zip.readUInt16LE(end + 10); i > 0; i--) {
-    const method = zip.readUInt16LE(p + 10), size = zip.readUInt32LE(p + 20), nameLen = zip.readUInt16LE(p + 28), at = zip.readUInt32LE(p + 42);
-    const name = zip.toString('utf8', p + 46, p + 46 + nameLen);
-    const start = at + 30 + zip.readUInt16LE(at + 26) + zip.readUInt16LE(at + 28), data = zip.subarray(start, start + size);
-    if (/sharedStrings|sheet1\.xml$/.test(name)) files.set(name, method ? inflateRawSync(data) : data);
-    p += 46 + nameLen + zip.readUInt16LE(p + 30) + zip.readUInt16LE(p + 32);
-  }
+  const files = unzip(path, /sharedStrings|sheet1\.xml$/);
   const plain = (xml: string) => [...xml.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((m) => m[1]).join('').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
   const shared = [...(files.get('xl/sharedStrings.xml')?.toString() ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => plain(m[1]));
   const rows: string[][] = [];
@@ -51,6 +41,22 @@ export function readXlsx(path: URL): Row[] {
     rows.push(row);
   }
   return toRows(rows);
+}
+
+/** ZIP 안에서 이름이 맞는 파일을 꺼낸다. */
+export function unzip(path: URL, wanted: RegExp): Map<string, Buffer> {
+  const zip = readFileSync(path), files = new Map<string, Buffer>();
+  let end = zip.length - 22;
+  while (zip.readUInt32LE(end) !== 0x06054b50) end--;
+  let p = zip.readUInt32LE(end + 16);
+  for (let i = zip.readUInt16LE(end + 10); i > 0; i--) {
+    const method = zip.readUInt16LE(p + 10), size = zip.readUInt32LE(p + 20), nameLen = zip.readUInt16LE(p + 28), at = zip.readUInt32LE(p + 42);
+    const name = zip.toString('utf8', p + 46, p + 46 + nameLen);
+    const start = at + 30 + zip.readUInt16LE(at + 26) + zip.readUInt16LE(at + 28), data = zip.subarray(start, start + size);
+    if (wanted.test(name)) files.set(name, method ? inflateRawSync(data) : data);
+    p += 46 + nameLen + zip.readUInt16LE(p + 30) + zip.readUInt16LE(p + 32);
+  }
+  return files;
 }
 
 function toRows([head, ...rows]: string[][]): Row[] {
