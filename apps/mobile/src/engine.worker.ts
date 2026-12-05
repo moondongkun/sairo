@@ -1,4 +1,4 @@
-import { allDistances, buildIncoming, buildOrdered, decodeNetwork, INF, MeetingFinder, nearestNode, placesByNode, recommend, tracePath, type Incoming, type Place, type RoadNetwork } from '@meetwave/engine';
+import { allDistances, buildIncoming, buildOrdered, decodeNetwork, INF, MeetingFinder, nearestNode, placesByNode, recommend, tracePath, type Incoming, type Place, type RoadNetwork } from '@saijjeum/engine';
 import type { Found, Reply, Request } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);

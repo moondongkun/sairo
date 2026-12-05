@@ -1,4 +1,4 @@
-import type { Goal, Place } from '@meetwave/engine';
+import type { Goal, Place } from '@saijjeum/engine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Found, Problem, Reply, Request, Spot } from './protocol';
 import { Scene, type Padding } from './scene';

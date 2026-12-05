@@ -1,4 +1,4 @@
-# Meetwave
+# 사이쯤
 
 여러 사람이 각자 있는 곳에서 만나기 좋은 중간 장소를 찾을 수 있게 하는 안드로이드·웹 앱. 국내 전용.
 
@@ -15,6 +15,13 @@
 - 출발 위치를 서버로 보내지 않는다.
 - 배포, 데이터 삭제, 외부 공개는 먼저 확인받는다.
 - 엔진 코드는 Node가 바로 실행할 수 있는 TypeScript만 쓴다(enum, 생성자 속성 금지).
+
+## Git
+- `main` ← `develop` ← 이슈 브랜치(`번호-짧은-이름`). 작업 전에 이슈를 만들고 `develop`으로 PR을 올린다.
+- 이슈: `[Feature|Fix|Docs|Misc] 제목`, 본문은 Background / Requirement / Test Plan
+- PR: `#번호: 제목`, 본문은 Summary(`Closes #번호`) / Changes / Test Result. 확인하지 못한 것은 체크하지 않고 적는다.
+- 커밋: `feat: #번호 내용` (feat, fix, test, docs, etc)
+- 도로망 데이터는 Git 대신 `network-data` 릴리스에 올린다.
 
 ## 완료 기준
 - 엔진을 바꾸면 `npm test`를 통과한다. 다익스트라 정답과 한 건이라도 다르면 실패다.
