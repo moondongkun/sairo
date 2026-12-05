@@ -1,4 +1,4 @@
-import type { Goal, Place } from '@saijjeum/engine';
+import type { Goal, Place } from '@majung/engine';
 
 export type Mode = 'transit' | 'car';
 export interface Spot { label: string; lon: number; lat: number }

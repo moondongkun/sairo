@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.moondongkun.saijjeum",
-  "appName": "사이쯤",
+  "appId": "io.github.moondongkun.majung",
+  "appName": "마중",
   "webDir": "dist",
   "backgroundColor": "#101d33",
   "plugins": { "SystemBars": { "style": "DARK" } }
