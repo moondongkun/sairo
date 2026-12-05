@@ -1,4 +1,4 @@
-import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, type Incoming, type Journey, type Place, type RoadNetwork } from '@saijjeum/engine';
+import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, type Incoming, type Journey, type Place, type RoadNetwork } from '@majung/engine';
 import type { Found, Part, Reply, Request } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);

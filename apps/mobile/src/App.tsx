@@ -1,4 +1,4 @@
-import type { Goal, Place } from '@saijjeum/engine';
+import type { Goal, Place } from '@majung/engine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Found, Mode, Option, Problem, Reply, Request, Spot } from './protocol';
 import { Scene, type Padding } from './scene';
