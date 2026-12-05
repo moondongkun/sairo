@@ -1,4 +1,4 @@
-package io.github.moondongkun.saijjeum;
+package io.github.moondongkun.majung;
 
 import android.os.Bundle;
 import android.webkit.WebView;
