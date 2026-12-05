@@ -9,7 +9,8 @@ function line(places: [node: number, name: string, food: number][]) {
   const { hierarchy, newId } = buildHierarchy(n, edges, Int32Array.from({ length: n }, (_, i) => i));
   const list: Place[] = places.map(([node, name, food]) => ({ name, food, kind: 'station', x: 127 + node * 0.012, y: 37, node: newId[node] }));
   const byNode = placesByNode(list);
-  return (a: number, b: number) => recommend(new MeetingFinder(hierarchy, [...byNode.keys()]), byNode, [newId[a], newId[b]], 'fair').map((r) => `${r.reason} ${r.place.name}`);
+  const finder = new MeetingFinder(hierarchy, [...byNode.keys()]);
+  return (a: number, b: number) => recommend((accept) => finder.search([newId[a], newId[b]], 'fair', accept), (v) => byNode.get(v)!).map((r) => `${r.reason} ${r.place.name}`);
 }
 
 test('첫 번째는 정답, 두 번째는 5분 안에서 더 번화한 곳이다', () => {

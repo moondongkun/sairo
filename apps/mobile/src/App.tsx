@@ -1,12 +1,13 @@
 import type { Goal, Place } from '@saijjeum/engine';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Found, Problem, Reply, Request, Spot } from './protocol';
+import type { Found, Mode, Option, Problem, Reply, Request, Spot } from './protocol';
 import { Scene, type Padding } from './scene';
 
 const COLORS = ['#ff6a5c', '#3fb4ff', '#ffc53d', '#3fdc9f', '#b18bff', '#ff8fd2'];
 const REASON = { best: '가장 좋은 곳', lively: '더 번화한 곳', next: '다른 선택지' };
 type View = 'edit' | 'search' | 'pick' | 'playing' | 'result';
-interface Person { color: string; spot: Spot | null }
+interface Person { color: string; spot: Spot | null; mode: Mode }
+const MODE = { transit: '대중교통', car: '자동차' };
 
 const duration = (minutes: number) => {
   const m = Math.max(1, Math.round(minutes));
@@ -15,7 +16,7 @@ const duration = (minutes: number) => {
 
 export function App() {
   const [view, setView] = useState<View>('edit');
-  const [people, setPeople] = useState<Person[]>(COLORS.slice(0, 2).map((color) => ({ color, spot: null })));
+  const [people, setPeople] = useState<Person[]>(COLORS.slice(0, 2).map((color) => ({ color, spot: null, mode: 'transit' })));
   const [active, setActive] = useState(0);
   const [goal, setGoal] = useState<Goal>('fair');
   const [places, setPlaces] = useState<Place[] | null>(null);
@@ -88,7 +89,7 @@ export function App() {
       void scene.current?.play(data.found, colors, (m) => id === request.current && setMinutes(m)).then(() => id === request.current && setView('result'));
     };
     w.addEventListener('message', listen);
-    w.postMessage({ id, goal, spots: people.map((p) => p.spot!) } satisfies Request);
+    w.postMessage({ id, goal, spots: people.map((p) => ({ ...p.spot!, mode: p.mode })) } satisfies Request);
   };
   useEffect(() => scene.current?.setStarts(people), [people]);
   // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다.
@@ -123,6 +124,7 @@ export function App() {
                     <i style={{ background: p.color }} />
                     <span className={p.spot ? '' : 'empty'}>{p.spot?.label ?? '출발지 입력'}</span>
                   </button>
+                  <button className="mode" aria-label={`이동수단 ${MODE[p.mode]}, 눌러서 바꾸기`} onClick={() => setPeople(people.map((q, j) => (j === i ? { ...q, mode: q.mode === 'car' ? 'transit' : 'car' } : q)))}>{MODE[p.mode]}</button>
                   {people.length > 2 && (
                     <button className="remove" aria-label={`${p.spot?.label ?? '빈 출발지'} 빼기`} onClick={() => setPeople(people.filter((_, j) => j !== i))}>빼기</button>
                   )}
@@ -131,7 +133,7 @@ export function App() {
             </ul>
             <div className="row">
               {people.length < COLORS.length && (
-                <button className="add" onClick={() => setPeople([...people, { color: COLORS.find((c) => !colors.includes(c))!, spot: null }])}>사람 추가</button>
+                <button className="add" onClick={() => setPeople([...people, { color: COLORS.find((c) => !colors.includes(c))!, spot: null, mode: 'transit' }])}>사람 추가</button>
               )}
               <fieldset className="goal">
                 <legend>찾는 기준</legend>
@@ -166,16 +168,19 @@ export function App() {
             <ul className="times">
               {people.map((p, i) => (
                 <li key={p.color}>
-                  <span>{p.spot!.label}</span>
+                  <a href={route(p, choice)} target="_blank" rel="noreferrer" aria-label={`${p.spot!.label}에서 가는 길을 카카오맵에서 보기`}>
+                    <span>{p.spot!.label}</span>
+                    <small>{p.mode === 'car' ? '자동차' : choice.rides[i].join(' → ') || '걷기'}</small>
+                  </a>
                   <b>{duration(choice.minutes[i])}</b>
                   <i style={{ background: p.color, width: `${Math.max(2, (choice.minutes[i] / Math.max(...choice.minutes)) * 100)}%` }} />
                 </li>
               ))}
             </ul>
-            <p className="note">도로 종류로 추정한 시간이에요. 실시간 교통은 반영하지 않아요.</p>
+            <p className="note">평일 낮 평균으로 추정한 시간이에요. 출발지를 누르면 카카오맵에서 자세한 길을 볼 수 있어요.</p>
             <div className="row">
               <button className="add" onClick={() => history.back()}>출발지 바꾸기</button>
-              <a className="primary" target="_blank" rel="noreferrer" href={`https://map.kakao.com/link/to/${encodeURIComponent(choice.name.replaceAll(',', ' '))},${choice.lat},${choice.lon}`}>카카오맵 길찾기</a>
+              <a className="primary" target="_blank" rel="noreferrer" href={`https://map.kakao.com/link/map/${point(choice.name, choice)}`}>카카오맵에서 장소 보기</a>
             </div>
           </>
         )}
@@ -244,7 +249,12 @@ const near = (places: Place[], lon: number, lat: number) => `${nearest(places, l
 /** 같은 이름을 구분할 수 있게 가까운 시·군·구를 보여준다. */
 const region = (places: Place[], p: Place) => /(시|군|구)$/.test(p.name) ? '' : nearest(places, p.x, p.y, (q) => q.kind === 'area' && /(시|군|구)$/.test(q.name))?.name ?? '';
 
+const point = (name: string, at: { lon: number; lat: number }) => `${encodeURIComponent(name.replaceAll(',', ' ').replaceAll('/', ' '))},${at.lat},${at.lon}`;
+const route = (p: Person, to: Option) => `https://map.kakao.com/link/by/${p.mode === 'car' ? 'car' : 'traffic'}/${point(p.spot!.label, p.spot!)}/${point(to.name, to)}`;
+
 function explain(problem: Problem, people: Person[]): string {
+  if (problem.kind === 'no-stop') return `${people[problem.index].spot!.label}에는 걸어갈 수 있는 정류장이 없어요. 자동차로 바꾸거나 출발지를 옮겨 주세요.`;
   if (problem.kind === 'off-road') return `${people[problem.index].spot!.label}에는 가까운 도로가 없어요. 출발지를 바꿔 주세요.`;
+  if (people.some((p) => p.mode === 'transit')) return '버스와 지하철로 함께 갈 수 있는 장소가 없어요. 서로 다른 도시라면 자동차로 바꿔 주세요.';
   return '도로로 함께 갈 수 있는 장소가 없어요. 섬과 육지가 섞여 있는지 확인해 주세요.';
 }
