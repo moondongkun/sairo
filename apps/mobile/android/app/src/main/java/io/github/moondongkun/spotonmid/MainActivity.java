@@ -1,4 +1,4 @@
-package io.github.moondongkun.majung;
+package io.github.moondongkun.spotonmid;
 
 import android.os.Bundle;
 import android.webkit.WebView;
