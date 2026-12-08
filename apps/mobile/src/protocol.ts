@@ -23,6 +23,8 @@ export interface Found {
   anchor: [number, number];
   /** 애니메이션이 끝나는 시각(분) */
   until: number;
+  /** 워커에서 걸린 시간(ms): 장소 찾기와 경로, 빛 만들기, 앱을 켠 뒤 한 번 걷는 길 준비 */
+  timing: { search: number; waves: number; streets: number };
 }
 export type Problem = { kind: 'no-route' } | { kind: 'off-road' | 'no-stop'; index: number };
 

@@ -1,6 +1,7 @@
 import type { Goal, Place } from '@majung/engine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Found, Mode, Option, Problem, Reply, Request, Spot } from './protocol';
+import { loadSaved, removeSpot, saveSpot } from './saved';
 import { Scene, type Padding } from './scene';
 
 const COLORS = ['#ff6a5c', '#3fb4ff', '#ffc53d', '#3fdc9f', '#b18bff', '#ff8fd2'];
@@ -69,6 +70,21 @@ export function App() {
     history.back();
   };
 
+  /** 지도에서 고를 때는 정확히 맞출 수 있게 크게 확대한다. */
+  const pick = () => {
+    const map = scene.current!.map, spot = people[active].spot, center = spot ? { lng: spot.lon, lat: spot.lat } : map.getCenter();
+    map.jumpTo({ center, zoom: Math.max(map.getZoom(), 16.5) });
+    setName('');
+    setView('pick');
+  };
+  const [name, setName] = useState('');
+  const pickHere = () => {
+    const c = scene.current!.map.getCenter(), label = name.trim();
+    const spot = { lon: c.lng, lat: c.lat, label: label || near(places!, c.lng, c.lat) };
+    if (label) saveSpot(spot);
+    choose(spot);
+  };
+
   const find = () => {
     const w = worker.current!, id = ++request.current;
     open('playing');
@@ -85,15 +101,23 @@ export function App() {
       setFound(data.found);
       setOption(0);
       const left = innerWidth >= 800 ? 120 : 50;
-      scene.current?.fit(people.map((p) => [p.spot!.lon, p.spot!.lat]), { top: 110, bottom: 190, left, right: left });
+      // 만나는 곳도 화면 안에 있어야 빛이 만나는 순간이 보인다.
+      const best = data.found.options[0];
+      scene.current?.fit([...people.map((p): [number, number] => [p.spot!.lon, p.spot!.lat]), [best.lon, best.lat]], { top: 110, bottom: 190, left, right: left });
       void scene.current?.play(data.found, colors, (m) => id === request.current && setMinutes(m)).then(() => id === request.current && setView('result'));
     };
     w.addEventListener('message', listen);
     w.postMessage({ id, goal, spots: people.map((p) => ({ ...p.spot!, mode: p.mode })) } satisfies Request);
   };
-  useEffect(() => scene.current?.setStarts(people), [people]);
-  // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다.
+  // 입력 화면에서는 출발지 점을 끌어 옮길 수 있다.
+  const moved = useRef(false);
+  useEffect(() => scene.current?.setStarts(people, view === 'edit' && places ? (index, lon, lat) => {
+    moved.current = true;
+    setPeople((now) => now.map((p, i) => (i === index ? { ...p, spot: { lon, lat, label: near(places, lon, lat) } } : p)));
+  } : undefined), [people, view, places]);
+  // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다. 점을 끌어 옮긴 뒤에는 지도를 그대로 둔다.
   useEffect(() => {
+    if (moved.current) { moved.current = false; return; }
     if (view === 'edit') scene.current?.fit(people.flatMap((p) => (p.spot ? [[p.spot.lon, p.spot.lat] as [number, number]] : [])), padding());
   }, [view, people]);
   useEffect(() => {
@@ -111,7 +135,7 @@ export function App() {
         </div>
       )}
       {view === 'pick' && <div className="aim" style={{ background: people[active].color }} />}
-      {view === 'search' && places && <Search places={places} color={people[active].color} choose={choose} pick={() => setView('pick')} />}
+      {view === 'search' && places && <Search places={places} color={people[active].color} choose={choose} pick={pick} />}
 
       <main ref={panel} className="panel" hidden={view === 'search' || view === 'playing'}>
         {view === 'edit' && (
@@ -145,6 +169,7 @@ export function App() {
                 ))}
               </fieldset>
             </div>
+            {people.some((p) => p.spot) && <p className="note">지도에서 점을 끌어 출발지를 옮길 수 있어요.</p>}
             {(message || broken) && <p className="message" role="alert">{broken ? '도로 데이터를 읽지 못했어요. 앱을 다시 열어 주세요.' : message}</p>}
             <button className="primary" disabled={!places || people.some((p) => !p.spot)} onClick={find}>{places || broken ? '중간지점 찾기' : '전국 도로 불러오는 중'}</button>
           </>
@@ -152,7 +177,10 @@ export function App() {
         {view === 'pick' && (
           <>
             <h1>지도를 움직여 위치를 맞추세요</h1>
-            <button className="primary" onClick={() => { const c = scene.current!.map.getCenter(); choose({ lon: c.lng, lat: c.lat, label: near(places!, c.lng, c.lat) }); }}>여기서 출발</button>
+            <label className="field">
+              <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="이름을 붙이면 저장돼요 (예: 우리 집)" aria-label="이 위치를 저장할 이름" enterKeyHint="done" />
+            </label>
+            <button className="primary" onClick={pickHere}>{name.trim() ? '저장하고 여기서 출발' : '여기서 출발'}</button>
           </>
         )}
         {view === 'result' && found && choice && (
@@ -192,6 +220,9 @@ export function App() {
 function Search({ places, color, choose, pick }: { places: Place[]; color: string; choose: (s: Spot) => void; pick: () => void }) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('');
+  const [saved, setSaved] = useState(loadSaved);
+  const q = text.replace(/\s/g, '');
+  const mine = saved.filter((s) => s.label.replace(/\s/g, '').includes(q));
   const results = useMemo(() => {
     const q = text.replace(/\s/g, '');
     if (!q) return [];
@@ -222,6 +253,16 @@ function Search({ places, color, choose, pick }: { places: Place[]; color: strin
         <button className="add" onClick={pick}>지도에서 고르기</button>
       </div>
       {status && <p className="message" role="status">{status}</p>}
+      {mine.length > 0 && (
+        <ul className="saved" aria-label="저장한 장소">
+          {mine.map((s) => (
+            <li key={s.label}>
+              <button onClick={() => choose(s)}>{s.label}<small>저장한 장소</small></button>
+              <button className="remove" aria-label={`${s.label} 지우기`} onClick={() => setSaved(removeSpot(s.label))}>지우기</button>
+            </li>
+          ))}
+        </ul>
+      )}
       <ul>
         {results.map((p) => (
           <li key={`${p.name}${p.x}${p.y}`}>
@@ -229,7 +270,7 @@ function Search({ places, color, choose, pick }: { places: Place[]; color: strin
           </li>
         ))}
       </ul>
-      {text.trim() && !results.length && <p className="message">‘{text}’ 검색 결과가 없어요. 가까운 역이나 동네 이름으로 찾아 주세요.</p>}
+      {text.trim() && !results.length && !mine.length && <p className="message">‘{text}’ 검색 결과가 없어요. 가까운 역이나 동네 이름으로 찾아 주세요.</p>}
     </section>
   );
 }

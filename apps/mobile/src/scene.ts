@@ -69,16 +69,20 @@ export class Scene {
     this.map.remove();
   }
 
-  setStarts(people: { spot: Spot | null; color: string }[]): void {
+  /** 출발지 점을 그린다. move를 주면 점을 끌어 옮길 수 있다. */
+  setStarts(people: { spot: Spot | null; color: string }[], move?: (index: number, lon: number, lat: number) => void): void {
     this.starts.forEach((m) => m.remove());
     this.starts = [];
-    for (const { spot, color } of people) {
-      if (!spot) continue;
+    people.forEach(({ spot, color }, index) => {
+      if (!spot) return;
       const element = document.createElement('div');
-      element.className = 'start';
+      element.className = move ? 'start movable' : 'start';
       element.style.background = color;
-      this.starts.push(new Marker({ element }).setLngLat([spot.lon, spot.lat]).addTo(this.map));
-    }
+      element.setAttribute('aria-label', `${spot.label} 출발지${move ? ', 끌어서 옮기기' : ''}`);
+      const marker = new Marker({ element, draggable: !!move }).setLngLat([spot.lon, spot.lat]).addTo(this.map);
+      if (move) marker.on('dragend', () => { const { lng, lat } = marker.getLngLat(); move(index, lng, lat); });
+      this.starts.push(marker);
+    });
   }
 
   fit(points: [number, number][], padding: Padding): void {
@@ -107,10 +111,22 @@ export class Scene {
         };
         this.frame = requestAnimationFrame(step);
       });
+      this.pulse(found.options[0]);
+      // 결과 패널이 올라오기 전에 만나는 순간을 잠깐 보여준다.
+      await new Promise((done) => setTimeout(done, 700));
     }
     this.wave.now = found.until * 2;
     this.wave.rest = 0.1;
     this.map.triggerRepaint();
+  }
+
+  /** 모두가 처음 만나는 순간, 그 장소에서 빛이 한 번 퍼진다. */
+  private pulse(at: Option): void {
+    // 지도가 마커 위치를 transform으로 정하므로 안쪽 요소를 움직인다.
+    const element = document.createElement('div'), ring = element.appendChild(document.createElement('div'));
+    ring.className = 'pulse';
+    ring.addEventListener('animationend', () => marker.remove(), { once: true });
+    const marker = new Marker({ element }).setLngLat([at.lon, at.lat]).addTo(this.map);
   }
 
   showOption(option: Option, colors: string[], padding: Padding): void {
