@@ -15,6 +15,16 @@ test('대중교통으로 두 사람의 중간지점을 찾고 길을 보여준�
   await expect(page.locator('.times a').first()).toHaveAttribute('href', /map\.kakao\.com\/link\/by\/traffic\//);
 });
 
+test('빛이 다 퍼지면 만나는 곳에서 한 번 빛난 뒤 결과를 보여준다', async ({ page }) => {
+  await open(page);
+  await choose(page, 0, '강남역');
+  await choose(page, 1, '홍대입구역');
+  await page.getByRole('button', { name: '중간지점 찾기' }).click();
+  await expect(page.locator('.pulse')).toBeAttached({ timeout: 15_000 });
+  await expect(page.getByRole('group', { name: '추천 장소' })).toBeHidden();
+  await expect(page.getByRole('group', { name: '추천 장소' })).toBeVisible();
+});
+
 test('자동차와 대중교통을 섞어도 찾는다', async ({ page }) => {
   await open(page);
   await choose(page, 0, '잠실역');

@@ -22,6 +22,8 @@ button { border: 0; background: none; cursor: pointer; min-height: 48px; }
 .map { position: fixed !important; inset: 0; background: var(--night); }
 .maplibregl-ctrl-top-left { top: env(safe-area-inset-top); }
 .start { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; }
+.pulse { width: 28px; height: 28px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, #fff 0 18%, rgba(255, 255, 255, 0.55) 30%, transparent 70%); animation: pulse 1.2s ease-out both; }
+@keyframes pulse { from { transform: scale(0.4); opacity: 1; } to { transform: scale(9); opacity: 0; } }
 .meeting { padding: 8px 14px; border-radius: 10px; background: #fff; color: var(--ink); font-weight: 600; font-size: 16px; }
 
 .panel {
@@ -84,4 +86,4 @@ h1 { font-size: 22px; line-height: 1.35; font-weight: 600; letter-spacing: -0.02
   .search { height: calc(100dvh - 40px); padding-top: 20px; }
   .maplibregl-ctrl-top-left { left: auto; right: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .times i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .times i { transition: none; } .pulse { display: none; } }
