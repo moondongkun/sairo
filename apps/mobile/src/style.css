@@ -82,6 +82,10 @@ h1 { font-size: 22px; line-height: 1.35; font-weight: 600; letter-spacing: -0.02
 .field button { padding: 0 14px; font-size: 15px; color: var(--soft); }
 .search ul { flex: 1; overflow: auto; margin: 0 -20px; padding: 0 20px 24px; }
 .search li button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 54px; text-align: left; font-size: 17px; border-bottom: 1px solid var(--line); }
+.search .saved { flex: none; margin: 0 -20px; padding: 0 20px; }
+.search .saved li { display: flex; }
+.search .saved li button:first-child { flex: 1; }
+.search .saved .remove { width: auto; flex: none; border-bottom: 1px solid var(--line); }
 .search small { flex: none; font-size: 14px; color: var(--soft); }
 
 @media (min-width: 800px) {
