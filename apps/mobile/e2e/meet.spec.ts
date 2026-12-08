@@ -15,6 +15,21 @@ test('대중교통으로 두 사람의 중간지점을 찾고 길을 보여준�
   await expect(page.locator('.times a').first()).toHaveAttribute('href', /map\.kakao\.com\/link\/by\/traffic\//);
 });
 
+test('빛이 다 퍼지면 만나는 곳에서 한 번 빛난 뒤 결과를 보여준다', async ({ page }) => {
+  // 느린 기기에서도 순서를 확인할 수 있게, 빛이 생기는 순간에 결과 패널이 있었는지 기록한다.
+  await page.addInitScript(() => {
+    new MutationObserver(() => {
+      const w = window as unknown as { pulseBeforeResult?: boolean };
+      if (w.pulseBeforeResult === undefined && document.querySelector('.pulse')) w.pulseBeforeResult = !document.querySelector('.options');
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await open(page);
+  await choose(page, 0, '강남역');
+  await choose(page, 1, '홍대입구역');
+  await find(page);
+  expect(await page.evaluate(() => (window as unknown as { pulseBeforeResult?: boolean }).pulseBeforeResult)).toBe(true);
+});
+
 test('자동차와 대중교통을 섞어도 찾는다', async ({ page }) => {
   await open(page);
   await choose(page, 0, '잠실역');

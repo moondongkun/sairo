@@ -14,6 +14,15 @@ let g: RoadNetwork, incoming: Incoming, finder: MeetingFinder, transit: TransitF
 let venues: Place[], venueNodes: number[];
 /** 대중교통이 다니는 정류장 쌍 [출발, 도착, 지하철이면 1] */
 let hops: Int32Array;
+/** 걸을 수 있는 도로망(CSR). 시간은 0.1초 */
+let walkFirst: Int32Array, walkTo: Int32Array, walkCost: Int32Array;
+/** 정류장마다 가장 가까운 도로 노드와 거기까지 걷는 시간. 없으면 -1 */
+let stopNode: Int32Array, stopGap: Int32Array;
+/** 걸을 수 있는 노드를 약 1km 칸으로 나눈 격자 */
+let grid: Map<number, number[]>;
+/** 정류장에서 내린 뒤 빛으로 그릴 만큼 걷는 거리(m) */
+const STROLL = 800;
+const WALK_SPEED = 1.2;
 
 const ready = (async () => {
   const [roads, text, lines] = await Promise.all([load('roads.bin'), load('places.bin'), load('transit.bin')]);
@@ -29,9 +38,17 @@ const ready = (async () => {
   post({ type: 'ready', places });
 })();
 ready.catch((e) => post({ type: 'failed', message: String(e) }));
+/** 걷는 길은 빛을 그릴 때만 필요하므로, 사람들이 출발지를 고르는 동안 준비한다. */
+const streets = ready.then(() => new Promise<number>((done) => setTimeout(() => {
+  const before = performance.now();
+  buildStreets();
+  done(performance.now() - before);
+})));
 
 self.onmessage = async ({ data }: MessageEvent<Request>) => {
   await ready;
+  const streetsMs = await streets;
+  const started = performance.now();
   const { id, spots, goal } = data;
   const travels: Travel[] = [];
   for (const [index, spot] of spots.entries()) {
@@ -54,10 +71,11 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       rides: travels.map((t) => t.rides(venue)),
     };
   });
+  const searched = performance.now();
   const until = Math.max(1, ...picked[0].times.map((t) => t / 600));
   const anchor = mercator(spots[0].lon * 1e5, spots[0].lat * 1e5);
   const waves = travels.map((t) => t.wave(until * 600, Math.floor(260_000 / travels.length), anchor));
-  const found: Found = { options, waves, anchor, until };
+  const found: Found = { options, waves, anchor, until, timing: { search: searched - started, waves: performance.now() - searched, streets: streetsMs } };
   post({ type: 'found', id, found }, waves.map((w) => w.buffer as ArrayBuffer));
 };
 
@@ -92,7 +110,7 @@ function ride(lon: number, lat: number): Travel | null {
     times: () => journey.placeTimes,
     route: (venue) => journey.legs(venue).map((l) => ({ points: l.points, walk: l.kind === 'walk' })),
     rides: (venue) => journey.legs(venue).filter((l) => l.kind !== 'walk').map((l) => (l.kind === 'bus' ? `${l.line}번` : l.line)),
-    wave: (limit, _budget, anchor) => transitWave(journey, limit, anchor),
+    wave: (limit, budget, anchor) => transitWave(journey, lon, lat, limit, budget, anchor),
   };
 }
 
@@ -110,15 +128,145 @@ function findHops(): Int32Array {
   return Int32Array.from(out);
 }
 
-function transitWave(journey: Journey, limit: number, anchor: [number, number]): Float32Array {
-  const { time } = journey.labels, { x, y } = transit.net.stops, out: number[] = [];
+/** 탄 노선은 굵게, 출발지와 내린 정류장 주변의 걷는 길은 가늘게 그린다. */
+function transitWave(journey: Journey, lon: number, lat: number, limit: number, budget: number, anchor: [number, number]): Float32Array {
+  const { time, rodeFrom } = journey.labels, { x, y } = transit.net.stops, out: number[] = [];
   for (let i = 0; i < hops.length; i += 3) {
     const a = hops[i], b = hops[i + 1];
     if (time[a] > limit || time[b] <= time[a]) continue;
     const p = mercator(x[a], y[a]), q = mercator(x[b], y[b]);
     out.push(p[0] - anchor[0], p[1] - anchor[1], q[0] - anchor[0], q[1] - anchor[1], time[a] / 600, Math.min(time[b], time[a] + 18000) / 600, hops[i + 2] ? 1.6 : 0.35);
   }
-  return Float32Array.from(out);
+  const seeds: number[] = [];
+  const origin = nearestWalkable(lon * 1e5, lat * 1e5);
+  if (origin.node >= 0) seeds.push(origin.node, origin.time, origin.time);
+  for (let s = 0; s < time.length; s++) {
+    // 걸어서 닿은 정류장에서 다시 걷기 시작하면 걷는 거리가 끝없이 이어진다.
+    if (rodeFrom[s] < 0 || time[s] > limit || stopNode[s] < 0) continue;
+    seeds.push(stopNode[s], time[s] + stopGap[s], stopGap[s]);
+  }
+  const streets = wave(stroll(seeds, limit), limit, Math.max(0, budget - out.length / 7), anchor, true);
+  const all = new Float32Array(out.length + streets.length);
+  all.set(streets);
+  all.set(out, streets.length);
+  return all;
+}
+
+function buildStreets(): void {
+  const m = g.tail.length, degree = new Int32Array(g.n + 1);
+  const walkable = (e: number) => g.road[e] >= 2;
+  for (let e = 0; e < m; e++) if (walkable(e)) { degree[g.tail[e] + 1]++; degree[g.head[e] + 1]++; }
+  for (let v = 0; v < g.n; v++) degree[v + 1] += degree[v];
+  walkFirst = degree.slice();
+  walkTo = new Int32Array(walkFirst[g.n]);
+  walkCost = new Int32Array(walkFirst[g.n]);
+  const fill = walkFirst.slice(0, g.n);
+  for (let e = 0; e < m; e++) {
+    if (!walkable(e)) continue;
+    const a = g.tail[e], b = g.head[e];
+    let length = 0, px = g.x[a], py = g.y[a];
+    for (let s = g.shapeFirst[e]; s <= g.shapeFirst[e + 1]; s++) {
+      const nx = s < g.shapeFirst[e + 1] ? g.shape[2 * s] : g.x[b], ny = s < g.shapeFirst[e + 1] ? g.shape[2 * s + 1] : g.y[b];
+      length += meters(px, py, nx, ny);
+      px = nx; py = ny;
+    }
+    const cost = Math.max(1, Math.round((length / WALK_SPEED) * 10));
+    walkTo[fill[a]] = b; walkCost[fill[a]++] = cost;
+    walkTo[fill[b]] = a; walkCost[fill[b]++] = cost;
+  }
+  grid = new Map();
+  for (let v = 0; v < g.n; v++) {
+    if (walkFirst[v] === walkFirst[v + 1]) continue;
+    const key = cell(g.x[v], g.y[v]), list = grid.get(key);
+    if (list) list.push(v);
+    else grid.set(key, [v]);
+  }
+  const { x, y } = transit.net.stops;
+  stopNode = new Int32Array(x.length);
+  stopGap = new Int32Array(x.length);
+  for (let s = 0; s < x.length; s++) {
+    const near = nearestWalkable(x[s], y[s]);
+    stopNode[s] = near.node;
+    stopGap[s] = near.time;
+  }
+}
+
+const cell = (x: number, y: number) => Math.floor(x / 1000) * 100_000 + Math.floor(y / 1000);
+const meters = (x1: number, y1: number, x2: number, y2: number) => Math.hypot((x1 - x2) * Math.cos((y1 * Math.PI) / 18e6), y1 - y2) * 1.11195;
+
+/** 1e-5도 좌표에서 300m 안의 가장 가까운 걷는 길 노드 */
+function nearestWalkable(px: number, py: number): { node: number; time: number } {
+  let node = -1, min = 300;
+  const cx = Math.floor(px / 1000), cy = Math.floor(py / 1000);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+    for (const v of grid.get((cx + i) * 100_000 + cy + j) ?? []) {
+      const d = meters(px, py, g.x[v], g.y[v]);
+      if (d < min) { min = d; node = v; }
+    }
+  }
+  return { node, time: node < 0 ? 0 : Math.round((min / WALK_SPEED) * 10) };
+}
+
+/**
+ * 여러 곳에서 동시에 걷기 시작했을 때 노드마다 처음 닿는 시각. 시작마다 STROLL까지만 걷는다.
+ * seeds는 [노드, 도착 시각, 이미 걸은 시간] 묶음이다.
+ */
+function stroll(seeds: number[], limit: number): Int32Array {
+  const reach = new Int32Array(g.n).fill(INF), cap = Math.round((STROLL / WALK_SPEED) * 10);
+  const heap = new MinHeap();
+  const walked = new Int32Array(g.n);
+  for (let i = 0; i < seeds.length; i += 3) {
+    const [v, t, w] = [seeds[i], seeds[i + 1], seeds[i + 2]];
+    if (t < reach[v] && t <= limit) { reach[v] = t; walked[v] = w; heap.push(t, v); }
+  }
+  while (heap.size) {
+    const [t, v] = heap.pop();
+    if (t > reach[v]) continue;
+    const w = walked[v];
+    for (let k = walkFirst[v]; k < walkFirst[v + 1]; k++) {
+      const u = walkTo[k], nt = t + walkCost[k], nw = w + walkCost[k];
+      if (nw > cap || nt > limit || nt >= reach[u]) continue;
+      reach[u] = nt;
+      walked[u] = nw;
+      heap.push(nt, u);
+    }
+  }
+  return reach;
+}
+
+class MinHeap {
+  private keys: number[] = [];
+  private values: number[] = [];
+  get size(): number { return this.keys.length; }
+  push(key: number, value: number): void {
+    const { keys, values } = this;
+    let i = keys.length;
+    keys.push(key); values.push(value);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (keys[parent] <= key) break;
+      keys[i] = keys[parent]; values[i] = values[parent];
+      i = parent;
+    }
+    keys[i] = key; values[i] = value;
+  }
+  pop(): [number, number] {
+    const { keys, values } = this, top: [number, number] = [keys[0], values[0]];
+    const key = keys.pop()!, value = values.pop()!, n = keys.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        let child = 2 * i + 1;
+        if (child >= n) break;
+        if (child + 1 < n && keys[child + 1] < keys[child]) child++;
+        if (keys[child] >= key) break;
+        keys[i] = keys[child]; values[i] = values[child];
+        i = child;
+      }
+      keys[i] = key; values[i] = value;
+    }
+    return top;
+  }
 }
 
 function line(dist: Int32Array, target: number): [number, number][] {
@@ -136,12 +284,12 @@ function line(dist: Int32Array, target: number): [number, number][] {
   return points;
 }
 
-/** 도착시간이 limit 안인 도로를 선분으로 만든다. 너무 많으면 작은 길부터 뺀다. */
-function wave(dist: Int32Array, limit: number, budget: number, anchor: [number, number]): Float32Array {
+/** 도착시간이 limit 안인 도로를 선분으로 만든다. 너무 많으면 작은 길부터 뺀다. walk면 걷는 길이라 가늘게 그린다. */
+function wave(dist: Int32Array, limit: number, budget: number, anchor: [number, number], walk = false): Float32Array {
   const m = g.tail.length, count = new Int32Array(6);
   const lit = (e: number) => {
     const a = dist[g.tail[e]], b = dist[g.head[e]];
-    return a < INF && b < INF && (a <= limit || b <= limit);
+    return a < INF && b < INF && (a <= limit || b <= limit) && (!walk || g.road[e] >= 2);
   };
   for (let e = 0; e < m; e++) if (lit(e)) count[g.road[e]] += g.shapeFirst[e + 1] - g.shapeFirst[e] + 1;
   let smallest = 0, total = count[0];
@@ -158,7 +306,7 @@ function wave(dist: Int32Array, limit: number, budget: number, anchor: [number, 
       const [nx, ny] = i === pieces ? mercator(g.x[b], g.y[b]) : mercator(g.shape[2 * s], g.shape[2 * s + 1]);
       out[p++] = x - anchor[0]; out[p++] = y - anchor[1]; out[p++] = nx - anchor[0]; out[p++] = ny - anchor[1];
       out[p++] = t0 + ((t1 - t0) * (i - 1)) / pieces; out[p++] = t0 + ((t1 - t0) * i) / pieces;
-      out[p++] = 1 - g.road[e] / 7;
+      out[p++] = walk ? 0.2 : 1 - g.road[e] / 7;
       x = nx; y = ny;
     }
   }

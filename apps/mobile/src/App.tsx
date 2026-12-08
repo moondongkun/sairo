@@ -85,7 +85,9 @@ export function App() {
       setFound(data.found);
       setOption(0);
       const left = innerWidth >= 800 ? 120 : 50;
-      scene.current?.fit(people.map((p) => [p.spot!.lon, p.spot!.lat]), { top: 110, bottom: 190, left, right: left });
+      // 만나는 곳도 화면 안에 있어야 빛이 만나는 순간이 보인다.
+      const best = data.found.options[0];
+      scene.current?.fit([...people.map((p): [number, number] => [p.spot!.lon, p.spot!.lat]), [best.lon, best.lat]], { top: 110, bottom: 190, left, right: left });
       void scene.current?.play(data.found, colors, (m) => id === request.current && setMinutes(m)).then(() => id === request.current && setView('result'));
     };
     w.addEventListener('message', listen);
