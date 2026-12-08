@@ -93,9 +93,15 @@ export function App() {
     w.addEventListener('message', listen);
     w.postMessage({ id, goal, spots: people.map((p) => ({ ...p.spot!, mode: p.mode })) } satisfies Request);
   };
-  useEffect(() => scene.current?.setStarts(people), [people]);
-  // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다.
+  // 입력 화면에서는 출발지 점을 끌어 옮길 수 있다.
+  const moved = useRef(false);
+  useEffect(() => scene.current?.setStarts(people, view === 'edit' && places ? (index, lon, lat) => {
+    moved.current = true;
+    setPeople((now) => now.map((p, i) => (i === index ? { ...p, spot: { lon, lat, label: near(places, lon, lat) } } : p)));
+  } : undefined), [people, view, places]);
+  // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다. 점을 끌어 옮긴 뒤에는 지도를 그대로 둔다.
   useEffect(() => {
+    if (moved.current) { moved.current = false; return; }
     if (view === 'edit') scene.current?.fit(people.flatMap((p) => (p.spot ? [[p.spot.lon, p.spot.lat] as [number, number]] : [])), padding());
   }, [view, people]);
   useEffect(() => {
@@ -147,6 +153,7 @@ export function App() {
                 ))}
               </fieldset>
             </div>
+            {people.some((p) => p.spot) && <p className="note">지도에서 점을 끌어 출발지를 옮길 수 있어요.</p>}
             {(message || broken) && <p className="message" role="alert">{broken ? '도로 데이터를 읽지 못했어요. 앱을 다시 열어 주세요.' : message}</p>}
             <button className="primary" disabled={!places || people.some((p) => !p.spot)} onClick={find}>{places || broken ? '중간지점 찾기' : '전국 도로 불러오는 중'}</button>
           </>

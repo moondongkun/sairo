@@ -69,16 +69,20 @@ export class Scene {
     this.map.remove();
   }
 
-  setStarts(people: { spot: Spot | null; color: string }[]): void {
+  /** 출발지 점을 그린다. move를 주면 점을 끌어 옮길 수 있다. */
+  setStarts(people: { spot: Spot | null; color: string }[], move?: (index: number, lon: number, lat: number) => void): void {
     this.starts.forEach((m) => m.remove());
     this.starts = [];
-    for (const { spot, color } of people) {
-      if (!spot) continue;
+    people.forEach(({ spot, color }, index) => {
+      if (!spot) return;
       const element = document.createElement('div');
-      element.className = 'start';
+      element.className = move ? 'start movable' : 'start';
       element.style.background = color;
-      this.starts.push(new Marker({ element }).setLngLat([spot.lon, spot.lat]).addTo(this.map));
-    }
+      element.setAttribute('aria-label', `${spot.label} 출발지${move ? ', 끌어서 옮기기' : ''}`);
+      const marker = new Marker({ element, draggable: !!move }).setLngLat([spot.lon, spot.lat]).addTo(this.map);
+      if (move) marker.on('dragend', () => { const { lng, lat } = marker.getLngLat(); move(index, lng, lat); });
+      this.starts.push(marker);
+    });
   }
 
   fit(points: [number, number][], padding: Padding): void {
