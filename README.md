@@ -23,6 +23,7 @@ The search runs on the phone. Starting points never leave the device, and the ap
 - **Two goals:** 공평하게 minimises the longest trip; 빠르게 balances the longest trip and the total.
 - **Per-person travel mode:** 대중교통 (bus, subway and walking) or 자동차, mixed freely in one search.
 - **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests a busier one within a few minutes, and another option further away.
+- **Exact starting points:** drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
 - **Directions:** the lines each person takes, and a link to that person's route in Kakao Map.
 - **Offline:** the road and transit networks ship inside the app. Without a network the app draws its own roads instead of the background map.
 - **Accessibility:** large touch targets, screen-reader labels, and no animation when reduced motion is on.
