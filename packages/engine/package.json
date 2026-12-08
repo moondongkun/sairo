@@ -1,1 +1,1 @@
-{ "name": "@majung/engine", "version": "0.1.0", "private": true, "type": "module", "exports": "./src/index.ts" }
+{ "name": "@spotonmid/engine", "version": "0.1.0", "private": true, "type": "module", "exports": "./src/index.ts" }

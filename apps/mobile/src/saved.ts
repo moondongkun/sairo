@@ -1,11 +1,13 @@
 import type { Spot } from './protocol';
 
 /** 사람이 이름을 붙여 저장한 정확한 위치. 기기 안(localStorage)에만 둔다. */
-const KEY = 'majung.saved';
+const KEY = 'spotonmid.saved';
+/** 앱 이름을 바꾸기 전에 쓰던 키. 새 키가 없으면 여기서 읽는다. */
+const OLD_KEY = 'majung.saved';
 
 export function loadSaved(): Spot[] {
   try {
-    const list: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const list: unknown = JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '[]');
     return Array.isArray(list) ? list.filter((s): s is Spot => typeof s?.label === 'string' && Number.isFinite(s?.lon) && Number.isFinite(s?.lat)) : [];
   } catch {
     return [];

@@ -23,5 +23,5 @@ test('지도에서 고른 위치를 이름 붙여 저장하고 다시 쓴다', a
   await page.locator('.where').nth(1).click();
   await page.getByRole('button', { name: '우리 집 지우기' }).click();
   await expect(saved).toBeHidden();
-  expect(await page.evaluate(() => localStorage.getItem('majung.saved'))).toBe('[]');
+  expect(await page.evaluate(() => localStorage.getItem('spotonmid.saved'))).toBe('[]');
 });
