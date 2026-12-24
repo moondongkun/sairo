@@ -1,14 +1,14 @@
-<h1 align="center">딱중간 · SpotOnMid</h1>
+<h1 align="center">사이로 · Sairo</h1>
 
-<p align="center"><strong>우리 딱 중간에서 만나요.</strong><br />Finds the fairest place in Korea for a group to meet, by bus, subway or car.</p>
+<p align="center"><strong>우리 사이로 모여요.</strong><br />Finds the fairest place in Korea for a group to meet, by bus, subway or car.</p>
 
 <p align="center">
-  <a href="https://github.com/moondongkun/saijjeum/actions/workflows/app-ci.yaml">Download the APK from the latest App CI run</a> ·
+  <a href="https://github.com/moondongkun/sairo/actions/workflows/app-ci.yaml">Download the APK from the latest App CI run</a> ·
   <a href="docs/algorithm.md">How the search works</a> ·
   <a href="bench/accuracy/README.md">Travel-time accuracy</a>
 </p>
 
-SpotOnMid (딱중간) is an Android app for two to six people deciding where to meet. Each person enters where they start and how they travel. The app finds the place where the person with the longest trip still arrives soonest, and shows why on a map: each person's reach spreads along real roads and transit lines, and where the lights overlap they turn white.
+Sairo (사이로) is an Android app for two to six people deciding where to meet. Each person enters where they start and how they travel. The app finds the place where the person with the longest trip still arrives soonest, and shows why on a map: each person's reach spreads along real roads and transit lines, and where the lights overlap they turn white.
 
 The search runs on the phone. Starting points never leave the device, and the app works without a network once installed. The interface is in Korean.
 
@@ -45,15 +45,15 @@ Travel times are weekday daytime estimates, calibrated against measured bus time
 
 ### Install the app
 
-Open the latest successful [App CI run](https://github.com/moondongkun/saijjeum/actions/workflows/app-ci.yaml), download the `spotonmid-debug-apk` artifact and install it on an Android 8.0 (API 26) or later phone. It is a debug build, so Android asks to allow installs from that source.
+Open the latest successful [App CI run](https://github.com/moondongkun/sairo/actions/workflows/app-ci.yaml), download the `sairo-debug-apk` artifact and install it on an Android 8.0 (API 26) or later phone. It is a debug build, so Android asks to allow installs from that source.
 
 ### Build from source
 
 Requirements: **Node.js 24**, and for the Android app **JDK 21** and the **Android SDK 37** (Android Studio includes both).
 
 ```bash
-git clone https://github.com/moondongkun/saijjeum.git
-cd saijjeum
+git clone https://github.com/moondongkun/sairo.git
+cd sairo
 npm install
 ```
 

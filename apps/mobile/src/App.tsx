@@ -1,4 +1,4 @@
-import type { Goal, Place } from '@spotonmid/engine';
+import type { Goal, Place } from '@sairo/engine';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Found, Mode, Option, Problem, Reply, Request, Spot } from './protocol';
 import { loadSaved, removeSpot, saveSpot } from './saved';

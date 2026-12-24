@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.moondongkun.spotonmid",
-  "appName": "딱중간",
+  "appId": "io.github.moondongkun.sairo",
+  "appName": "사이로",
   "webDir": "dist",
   "backgroundColor": "#101d33",
   "plugins": { "SystemBars": { "style": "DARK" } }
