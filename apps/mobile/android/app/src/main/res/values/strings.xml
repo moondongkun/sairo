@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">딱중간</string>
-    <string name="title_activity_main">딱중간</string>
-    <string name="package_name">io.github.moondongkun.spotonmid</string>
-    <string name="custom_url_scheme">io.github.moondongkun.spotonmid</string>
+    <string name="app_name">사이로</string>
+    <string name="title_activity_main">사이로</string>
+    <string name="package_name">io.github.moondongkun.sairo</string>
+    <string name="custom_url_scheme">io.github.moondongkun.sairo</string>
 </resources>
