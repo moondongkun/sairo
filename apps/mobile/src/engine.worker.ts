@@ -1,4 +1,4 @@
-import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, type Incoming, type Journey, type Place, type RoadNetwork } from '@sairo/engine';
+import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, type Incoming, type Journey, type Place, type RoadNetwork } from '@sairo/engine';
 import type { Found, Part, Reply, Request } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
@@ -12,6 +12,8 @@ async function load(file: string): Promise<ArrayBuffer> {
 let g: RoadNetwork, incoming: Incoming, finder: MeetingFinder, transit: TransitFinder;
 /** 만남 장소와 그 도로 노드. 같은 순서다. */
 let venues: Place[], venueNodes: number[];
+/** 놀거리가 적은 만큼 덧붙는 시간. venues와 같은 순서다. */
+let extra: number[];
 /** 대중교통이 다니는 정류장 쌍 [출발, 도착, 지하철이면 1] */
 let hops: Int32Array;
 /** 걸을 수 있는 도로망(CSR). 시간은 0.1초 */
@@ -31,7 +33,8 @@ const ready = (async () => {
   const byNode = placesByNode(places);
   venues = [...byNode.values()];
   venueNodes = [...byNode.keys()];
-  finder = new MeetingFinder(buildOrdered(g.n, g), venueNodes);
+  extra = venues.map(dullness);
+  finder = new MeetingFinder(buildOrdered(g.n, g), venueNodes, extra);
   transit = new TransitFinder(decodeTransit(new Uint8Array(lines)), venues);
   hops = findHops();
   incoming = buildIncoming(g.n, g.tail, g.head, g.forward, g.backward);
@@ -49,7 +52,8 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   await ready;
   const streetsMs = await streets;
   const started = performance.now();
-  const { id, spots, goal } = data;
+  const { id, spots, goal, lively } = data;
+  const extraOf = lively ? dullness : undefined;
   const travels: Travel[] = [];
   for (const [index, spot] of spots.entries()) {
     const travel = spot.mode === 'car' ? drive(spot.lon, spot.lat) : ride(spot.lon, spot.lat);
@@ -58,14 +62,14 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   }
   const sources = travels.map((t) => t.node);
   const picked = sources.every((s) => s >= 0)
-    ? recommend((accept) => finder.search(sources, goal, accept), (v) => venues[venueNodes.indexOf(v)])
-    : recommend((accept) => rankPlaces(travels.map((t) => t.times()), goal, accept), (i) => venues[i]);
+    ? recommend((accept) => finder.search(sources, goal, accept, !lively), (v) => venues[venueNodes.indexOf(v)], extraOf)
+    : recommend((accept) => rankPlaces(travels.map((t) => t.times()), goal, accept, lively ? extra : undefined), (i) => venues[i], extraOf);
   if (!picked.length) return post({ type: 'problem', id, problem: { kind: 'no-route' } });
 
   const options = picked.map((r) => {
     const venue = venues.indexOf(r.place);
     return {
-      name: r.place.name, lon: r.place.x, lat: r.place.y, reason: r.reason,
+      name: r.place.name, lon: r.place.x, lat: r.place.y, reason: r.reason, hot: r.place.hot,
       minutes: r.times.map((t) => t / 600),
       routes: travels.map((t) => t.route(venue)),
       rides: travels.map((t) => t.rides(venue)),

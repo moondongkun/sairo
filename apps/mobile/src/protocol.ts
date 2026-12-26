@@ -9,6 +9,8 @@ export interface Option {
   lon: number;
   lat: number;
   reason: 'best' | 'lively' | 'next';
+  /** 놀거리 점수(0~100). 오래된 데이터에는 없다 */
+  hot?: number;
   /** 사람별 이동시간(분) */
   minutes: number[];
   /** 사람별 경로 좌표 */
@@ -28,7 +30,7 @@ export interface Found {
 }
 export type Problem = { kind: 'no-route' } | { kind: 'off-road' | 'no-stop'; index: number };
 
-export type Request = { id: number; spots: (Spot & { mode: Mode })[]; goal: Goal };
+export type Request = { id: number; spots: (Spot & { mode: Mode })[]; goal: Goal; /** 놀거리가 많은 곳을 앞에 둔다 */ lively: boolean };
 export type Reply =
   | { type: 'ready'; places: Place[] }
   | { type: 'failed'; message: string }

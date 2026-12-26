@@ -11,16 +11,25 @@ uniform float u_width;
 out float v_time;
 out float v_side;
 out float v_rank;
+const float NEAR = 1.0;
 void main() {
   vec4 a = u_matrix * vec4(ends.xy, 0.0, 1.0);
   vec4 b = u_matrix * vec4(ends.zw, 0.0, 1.0);
+  // 3D로 기울이면 선의 한쪽이 카메라 뒤로 갈 수 있다. 앞에 있는 부분만 남긴다.
+  float from = 0.0, to = 1.0;
+  if (a.w < NEAR && b.w < NEAR) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (a.w < NEAR) from = (NEAR - a.w) / (b.w - a.w);
+  if (b.w < NEAR) to = (NEAR - a.w) / (b.w - a.w);
+  vec4 whole = b - a;
+  b = a + whole * to;
+  a = a + whole * from;
   vec2 d = (b.xy / b.w - a.xy / a.w) * u_size;
   float len = length(d);
   vec2 n = len > 0.0 ? vec2(-d.y, d.x) / len : vec2(0.0);
   vec4 p = mix(a, b, corner.x);
   p.xy += n * corner.y * u_width * (0.45 + info.z) / u_size * p.w;
   gl_Position = p;
-  v_time = mix(info.x, info.y, corner.x);
+  v_time = mix(info.x, info.y, mix(from, to, corner.x));
   v_side = corner.y;
   v_rank = info.z;
 }`;

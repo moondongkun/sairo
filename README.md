@@ -8,23 +8,25 @@
   <a href="bench/accuracy/README.md">Travel-time accuracy</a>
 </p>
 
-Sairo (사이로) is an Android app for two to six people deciding where to meet. Each person enters where they start and how they travel. The app finds the place where the person with the longest trip still arrives soonest, and shows why on a map: each person's reach spreads along real roads and transit lines, and where the lights overlap they turn white.
+Sairo (사이로) is an Android app for two to six people deciding where to meet. Each person enters where they start and how they travel. The app finds the place where the person with the longest trip still arrives soonest and there is plenty to do, and shows why on a map: each person's reach spreads along real roads and transit lines, and where the lights overlap they turn white.
 
 The search runs on the phone. Starting points never leave the device, and the app works without a network once installed. The interface is in Korean.
 
 ## Screenshots
 
-| Who starts where | Search in progress | Bus and subway | Subway and car together |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/readme/start.png" alt="Three people entered, two by transit and one by car" width="190" /> | <img src="docs/readme/search.png" alt="Coloured light spreading from each start along roads and subway lines" width="190" /> | <img src="docs/readme/transit-result.png" alt="Two people meeting at 신대방역 by line 2 in 25 and 23 minutes" width="190" /> | <img src="docs/readme/mixed-result.png" alt="Three people meeting at 왕십리역, two by subway and one by car" width="190" /> |
+| Who starts where | Search in progress | Bus and subway | Subway and car together | 3D map |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/readme/start.png" alt="Three people entered, two by transit and one by car" width="190" /> | <img src="docs/readme/search.png" alt="Coloured light spreading from each start along roads and subway lines" width="190" /> | <img src="docs/readme/transit-result.png" alt="Two people meeting at 신림역 by line 2 in 23 and 25 minutes" width="190" /> | <img src="docs/readme/mixed-result.png" alt="Three people meeting at 건대입구역, two by subway and one by car" width="190" /> | <img src="docs/readme/three.png" alt="Tilted map with a column of light at each place, taller where there is more to do" width="190" /> |
 
 ## Features
 
 - **Two goals:** 공평하게 minimises the longest trip; 빠르게 balances the longest trip and the total.
 - **Per-person travel mode:** 대중교통 (bus, subway and walking) or 자동차, mixed freely in one search.
-- **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests a busier one within a few minutes, and another option further away.
+- **Places with more to do first:** a place with little to do counts as up to 15 minutes further away for everyone, so a lively area wins over a quiet station nearby. This can be switched off. See [docs/hot-places.md](docs/hot-places.md).
+- **3D map:** buildings, and a column of light at each place that is taller where there is more to do.
+- **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests two others at least 1 km apart.
 - **Exact starting points:** drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
-- **Directions:** the lines each person takes, and a link to that person's route in Kakao Map.
+- **Directions:** the lines each person takes, a link to that person's route in Kakao Map, and restaurant reviews near the place in Naver Map.
 - **Offline:** the road and transit networks ship inside the app. Without a network the app draws its own roads instead of the background map.
 - **Accessibility:** large touch targets, screen-reader labels, and no animation when reduced motion is on.
 
@@ -106,6 +108,7 @@ On Windows, use `.\gradlew.bat`. Keep the checkout on a path without Korean char
 | 서울교통공사 [열차운행시각표](https://www.data.go.kr/data/15098251/fileData.do) | Lines 1–9 ride times and frequencies | 이용허락범위 제한 없음 |
 | 부산교통공사 [운행 정보](https://www.data.go.kr/data/15082980/fileData.do) | Busan lines 1–4 | 이용허락범위 제한 없음 |
 | 서울특별시 [버스노선별 정류소](https://data.seoul.go.kr/dataList/OA-1095/F/1/datasetView.do), [노선 기본정보](https://data.seoul.go.kr/dataList/OA-15262/F/1/datasetView.do), [구간별 운행시간](https://data.seoul.go.kr/dataList/OA-21217/F/1/datasetView.do) | Seoul bus routes, frequencies and measured times | 이용허락범위 제한 없음 |
+| 서울특별시 상권분석서비스 [추정매출](https://data.seoul.go.kr/dataList/OA-15572/S/1/datasetView.do), [상권 영역](https://data.seoul.go.kr/dataList/OA-15560/S/1/datasetView.do) | How much there is to do near each place in Seoul | 이용허락범위 제한 없음 |
 | 경기도 [BMS 노선 경유정류소](https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=TEXYY9BODHAA8QZ1ZZG233176356&infSeq=1), [노선 인가정보](https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=NY6BP8AQTV2KDB1EAJFK34349407&infSeq=1) | Gyeonggi bus routes (2023) | 상업적 이용 및 변경 허용 |
 | 인천광역시 [버스노선별 정류장](https://www.data.go.kr/data/15048265/fileData.do), 부산광역시 [버스노선별 승하차](https://www.data.go.kr/data/15123610/fileData.do), 대구광역시 [정류소별 노선별 배차간격](https://www.data.go.kr/data/15060936/fileData.do) | Bus routes in those cities | 이용허락범위 제한 없음 |
 | 국토교통부 [전국 버스정류장 위치정보](https://www.data.go.kr/data/15067528/fileData.do) | Stop locations | 이용허락범위 제한 없음 |
