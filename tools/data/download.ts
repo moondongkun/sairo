@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 
 const raw = new URL('../../data/raw/', import.meta.url);
 const headers = { 'user-agent': 'Mozilla/5.0' };
-mkdirSync(new URL('transit/', raw), { recursive: true });
+for (const dir of ['transit/', 'hot/']) mkdirSync(new URL(dir, raw), { recursive: true });
 
 /** 공공데이터포털 파일데이터 번호 → 저장 이름 */
 const PORTAL: Record<string, string> = {
@@ -24,6 +24,11 @@ const SEOUL: [string, string, string, string][] = [
   ['OA-12034', '9', '1', 'seoul-metro-segments.csv'],
   // 정류장 사이 실제 운행시간(시간대별, 한 주)
   ['OA-21217', '261130', '3', 'seoul-bus-running-times.zip'],
+];
+/** 놀거리 점수에 쓰는 서울 상권분석서비스: 추정매출(2025년)과 상권 경계 */
+const HOT: [string, string, string, string][] = [
+  ['OA-15572', '51', '3', 'seoul-district-sales.zip'],
+  ['OA-15560', '5', '3', 'seoul-districts.zip'],
 ];
 
 async function save(name: string, request: () => Promise<Response>): Promise<void> {
@@ -61,7 +66,7 @@ const failed: string[] = [];
 const attempt = async (job: Promise<void>) => job.catch((e) => { failed.push(String(e)); });
 await attempt(save('south-korea-latest.osm.pbf', () => fetch('https://download.geofabrik.de/asia/south-korea-latest.osm.pbf', { headers })));
 for (const [id, name] of Object.entries(PORTAL)) await attempt(save(`transit/${name}`, () => portal(id)));
-for (const [infId, seq, infSeq, name] of SEOUL) await attempt(save(`transit/${name}`, () => fetch('https://datafile.seoul.go.kr/bigfile/iot/inf/nio_download.do?useCache=false', { method: 'POST', headers, body: new URLSearchParams({ infId, seq, infSeq }) })));
+for (const [infId, seq, infSeq, name] of [...SEOUL.map(([a, b, c, d]) => [a, b, c, `transit/${d}`]), ...HOT.map(([a, b, c, d]) => [a, b, c, `hot/${d}`])]) await attempt(save(name, () => fetch('https://datafile.seoul.go.kr/bigfile/iot/inf/nio_download.do?useCache=false', { method: 'POST', headers, body: new URLSearchParams({ infId, seq, infSeq }) })));
 await attempt(save('transit/gyeonggi-bus-stops.csv', () => gyeonggi('TEXYY9BODHAA8QZ1ZZG233176356')));
 await attempt(save('transit/gyeonggi-bus-routes.csv', () => gyeonggi('NY6BP8AQTV2KDB1EAJFK34349407')));
 if (failed.length) {

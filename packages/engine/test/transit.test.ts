@@ -91,4 +91,8 @@ test('장소 순위는 기준에 따라 정해지고 갈 수 없는 곳은 빠�
   const order = (goal: 'fair' | 'quick') => { const out: number[] = []; rankPlaces([[30, 0, 29, 5], [30, 40, 31, INF]], goal, (m) => out.push(m.node) < 9); return out; };
   assert.deepEqual(order('fair'), [0, 2, 1]);
   assert.deepEqual(order('quick'), [1, 0, 2]);
+  // 덧붙는 시간: 0번 30+15, 1번 40+0, 2번 31+5
+  const weighed: number[] = [];
+  rankPlaces([[30, 0, 29, 5], [30, 40, 31, INF]], 'fair', (m) => weighed.push(m.node) < 9, [15, 0, 5, 0]);
+  assert.deepEqual(weighed, [2, 1, 0]);
 });

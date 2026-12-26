@@ -4,8 +4,9 @@ import { inflateRawSync } from 'node:zlib';
 export type Row = Record<string, string>;
 
 /** 첫 줄이 열 이름인 CSV를 읽는다. 공공데이터는 UTF-8과 CP949가 섞여 있다. */
-export function readCsv(path: URL): Row[] {
-  const bytes = readFileSync(path);
+export const readCsv = (path: URL): Row[] => readCsvBytes(readFileSync(path));
+
+export function readCsvBytes(bytes: Uint8Array): Row[] {
   let text: string;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('euc-kr').decode(bytes); }
   const rows: string[][] = [];

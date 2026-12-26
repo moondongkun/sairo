@@ -1,5 +1,5 @@
 import { INF } from './cch.ts';
-import type { Goal, Meeting } from './meet.ts';
+import { meetingCost, type Goal, type Meeting } from './meet.ts';
 import type { Place } from './recommend.ts';
 
 /**
@@ -213,15 +213,15 @@ export class Journey {
   }
 }
 
-/** 사람마다 장소별 시간이 있을 때 좋은 순서로 accept에 넘긴다. node는 장소 번호다. */
-export function rankPlaces(times: ArrayLike<number>[], goal: Goal, accept: (m: Meeting) => boolean): void {
-  const list: { node: number; max: number; sum: number }[] = [];
+/** 사람마다 장소별 시간이 있을 때 좋은 순서로 accept에 넘긴다. node는 장소 번호, extra는 장소마다 덧붙일 시간이다. */
+export function rankPlaces(times: ArrayLike<number>[], goal: Goal, accept: (m: Meeting) => boolean, extra?: ArrayLike<number>): void {
+  const list: { node: number; cost: number }[] = [];
   for (let p = 0; p < times[0].length; p++) {
     let max = 0, sum = 0;
     for (const t of times) { max = Math.max(max, t[p]); sum += t[p]; }
-    if (max < INF) list.push({ node: p, max, sum });
+    if (max < INF) list.push({ node: p, cost: meetingCost(max, sum, times.length, extra?.[p] ?? 0, goal) });
   }
-  list.sort(goal === 'fair' ? (a, b) => a.max - b.max || a.sum - b.sum : (a, b) => a.max + a.sum - b.max - b.sum);
+  list.sort((a, b) => a.cost - b.cost);
   for (const { node } of list) if (!accept({ node, times: times.map((t) => t[node]) })) return;
 }
 
