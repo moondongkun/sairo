@@ -116,6 +116,7 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 
 /* 결과 */
 .panel.result { max-height: 56dvh; }
+.panel.edit { max-height: 82dvh; }
 .grabber { position: relative; justify-self: center; width: 90px; min-height: 30px; margin: -22px 0 -16px; }
 .grabber::before { content: ''; position: absolute; left: 27px; top: 8px; width: 36px; height: 5px; border-radius: 3px; background: var(--second); opacity: 0.55; }
 .chosen { padding: 0 4px; display: grid; gap: 4px; }
@@ -157,7 +158,7 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 
 @media (min-width: 800px) {
   .panel, .search { inset: 16px auto auto 16px; width: 390px; max-height: calc(100dvh - 32px); }
-  .panel.result { max-height: calc(100dvh - 32px); }
+  .panel.result, .panel.edit { max-height: calc(100dvh - 32px); }
   .controls { top: 16px; }
   .search { height: calc(100dvh - 32px); padding-top: 16px; border-radius: 34px; }
   .maplibregl-ctrl-top-left { inset: auto 0 0 auto; }

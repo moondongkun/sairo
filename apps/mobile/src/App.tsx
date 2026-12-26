@@ -73,7 +73,7 @@ export function App() {
   };
   const padding = (): Padding => {
     const wide = innerWidth >= 800;
-    return { top: 90, right: 60, left: wide ? 440 : 50, bottom: wide ? 60 : Math.min(innerHeight * 0.7, (panel.current?.offsetHeight || 340) + 40) };
+    return { top: 90, right: 60, left: wide ? 440 : 50, bottom: wide ? 60 : Math.min(innerHeight * 0.74, (panel.current?.offsetHeight || 340) + 40) };
   };
   const choose = (spot: Spot) => {
     setPeople(people.map((p, i) => (i === active ? { ...p, spot } : p)));
