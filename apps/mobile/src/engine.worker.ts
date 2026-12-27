@@ -1,4 +1,4 @@
-import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, walkTime, type Incoming, type Journey, type Place, type RoadNetwork } from '@sairo/engine';
+import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, walkTime, withIntercity, type Incoming, type Intercity, type Journey, type Leg, type Place, type RoadNetwork } from '@sairo/engine';
 import type { Found, Part, Reply, Request, Spot, WayRequest, Ways } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
@@ -37,7 +37,10 @@ const ready = (async () => {
   venueNodes = [...byNode.keys()];
   extra = venues.map(dullness);
   finder = new MeetingFinder(buildOrdered(g.n, g), venueNodes, extra);
-  transit = new TransitFinder(decodeTransit(new Uint8Array(lines)), venues);
+  const city = decodeTransit(new Uint8Array(lines));
+  // 도시 사이 노선을 못 읽어도 도시 안에서는 쓸 수 있다.
+  const between: Intercity | null = await fetch(new URL('/data/intercity.json', self.location.origin)).then((r) => r.json()).catch(() => null);
+  transit = new TransitFinder(between ? withIntercity(city, between) : city, venues);
   hops = findHops();
   incoming = buildIncoming(g.n, g.tail, g.head, g.forward, g.backward);
   post({ type: 'ready', places, rails: rails() });
@@ -117,7 +120,7 @@ function rails(): { line: string; hops: [number, number][][] }[] {
 /** 두 곳 사이의 대중교통, 자동차, 걷는 길 */
 function ways({ from, to }: WayRequest): Ways {
   const length = (points: [number, number][]) => points.reduce((sum, p, i) => sum + (i ? meters(points[i - 1][0] * 1e5, points[i - 1][1] * 1e5, p[0] * 1e5, p[1] * 1e5) : 0), 0);
-  const whole = (kind: 'car' | 'walk', time: number, points: [number, number][]) => ({ minutes: time / 600, meters: length(points), legs: [{ kind, line: '', from: from.label, to: to.label, minutes: time / 600, points }] });
+  const whole = (kind: 'car' | 'walk', time: number, points: [number, number][]) => ({ minutes: time / 600, meters: length(points), legs: [{ kind, line: '', from: from.label, to: to.label, minutes: time / 600, stops: [], points }] });
   const start = nearestNode(g, from.lon, from.lat), end = nearestNode(g, to.lon, to.lat);
   let car = null;
   if (start >= 0 && end >= 0) {
@@ -125,9 +128,30 @@ function ways({ from, to }: WayRequest): Ways {
     if (dist[end] < INF) car = whole('car', dist[end], line(dist, end));
   }
   const found = transit.from(from.lon, from.lat)?.to({ name: to.label, x: to.lon, y: to.lat });
-  const legs = found?.legs.map((l) => ({ ...l, from: l.from === '출발지' ? from.label : l.from }));
+  const legs = found?.legs.map((l) => ({ ...l, from: l.from === '출발지' ? from.label : l.from, points: drawn(l) }));
+  if (legs) dropShortWalks(legs);
   const foot = walk(from, to);
   return { transit: found && legs ? { minutes: found.time / 600, meters: length(legs.flatMap((l) => l.points)), legs } : null, car, walk: foot && whole('walk', foot.time, foot.points) };
+}
+
+/** 역에서 바로 타는 것처럼 30m도 걷지 않는 구간은 옆 구간에 합친다. 전체 시간은 그대로다. */
+function dropShortWalks(legs: { kind: string; minutes: number; points: [number, number][] }[]): void {
+  for (let i = legs.length - 1; i >= 0 && legs.length > 1; i--) {
+    const [x, y] = legs[i].points[0], [u, v] = legs[i].points.at(-1)!;
+    if (legs[i].kind !== 'walk' || Math.hypot((x - u) * Math.cos((y * Math.PI) / 180), y - v) * 111_195 >= 30) continue;
+    (legs[i + 1] ?? legs[i - 1]).minutes += legs[i].minutes;
+    legs.splice(i, 1);
+  }
+}
+
+/** 지도에 그릴 길. 걷기와 시외버스는 정류장 사이를 곧게 잇지 않고 도로를 따라 그린다. */
+function drawn(l: Leg): [number, number][] {
+  const a = l.points[0], b = l.points.at(-1)!;
+  if (l.kind === 'walk') return walk({ label: '', lon: a[0], lat: a[1] }, { label: '', lon: b[0], lat: b[1] })?.points ?? l.points;
+  if (l.kind !== 'coach') return l.points;
+  const start = nearestNode(g, ...a), end = nearestNode(g, ...b);
+  const road = start < 0 || end < 0 ? [] : line(allDistances(finder.h, start), end);
+  return road.length ? [a, ...road, b] : l.points;
 }
 
 /** 길을 따라 걷는 가장 빠른 길. 30km보다 멀면 찾지 않는다. */
@@ -180,7 +204,7 @@ function ride(lon: number, lat: number): Travel | null {
   return journey && {
     node: -1,
     times: () => journey.placeTimes,
-    route: (venue) => journey.legs(venue).map((l) => ({ points: l.points, walk: l.kind === 'walk' })),
+    route: (venue) => journey.legs(venue).map((l) => ({ points: l.kind === 'coach' ? drawn(l) : l.points, walk: l.kind === 'walk' })),
     rides: (venue) => journey.legs(venue).filter((l) => l.kind !== 'walk').map((l) => (l.kind === 'bus' ? `${l.line}번` : l.line)),
     wave: (limit, budget, anchor) => transitWave(journey, lon, lat, limit, budget, anchor),
   };
@@ -190,7 +214,7 @@ function findHops(): Int32Array {
   const { net } = transit, seen = new Set<number>(), out: number[] = [], n = net.stops.x.length;
   // 지하철이 앞에 있으므로 겹치면 지하철로 남는다.
   for (let run = 0; run < net.runLine.length; run++) for (let e = net.runFirst[run]; e < net.runFirst[run + 1]; e++) for (let l = net.linkFirst[e]; l < net.linkFirst[e + 1]; l++) {
-    const a = net.at[e], b = net.at[net.linkTo[l]], bus = net.runLine[run] >= net.railLines;
+    const a = net.at[e], b = net.at[net.linkTo[l]], kind = net.kinds[net.runLine[run]], bus = kind === 1 || kind === 3;
     if (a === b || seen.has(a * n + b)) continue;
     // 정류장이 빠졌거나 고속도로를 타는 버스는 긴 직선이 되므로 그리지 않는다.
     if (bus && Math.hypot((net.stops.x[a] - net.stops.x[b]) * 0.8, net.stops.y[a] - net.stops.y[b]) > 1500) continue;

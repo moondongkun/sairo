@@ -31,7 +31,7 @@ export interface Found {
 export type Problem = { kind: 'no-route' } | { kind: 'off-road' | 'no-stop'; index: number };
 
 /** 두 곳 사이를 한 가지 수단으로 가는 길 */
-export interface Way { minutes: number; meters: number; legs: { kind: 'walk' | 'subway' | 'bus' | 'car'; line: string; from: string; to: string; minutes: number; points: [number, number][] }[] }
+export interface Way { minutes: number; meters: number; legs: { kind: 'walk' | 'subway' | 'bus' | 'train' | 'coach' | 'car'; line: string; from: string; to: string; minutes: number; /** 타는 동안 서는 곳 */ stops: string[]; points: [number, number][] }[] }
 /** 수단마다 가는 길. 갈 수 없으면 null */
 export type Ways = Record<Travel, Way | null>;
 export type Travel = Mode | 'walk';

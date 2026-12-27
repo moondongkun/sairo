@@ -14,6 +14,8 @@ export interface TransitNetwork {
   /** 노선 이름. 앞의 railLines개가 지하철이다. */
   lines: string[];
   railLines: number;
+  /** 노선마다 KINDS의 번호 */
+  kinds: Uint8Array;
   /** 운행 r의 정차는 runFirst[r] .. runFirst[r+1] */
   runFirst: Int32Array;
   runLine: Int32Array;
@@ -27,12 +29,16 @@ export interface TransitNetwork {
   linkTime: Int32Array;
 }
 
+export const KINDS = ['subway', 'bus', 'train', 'coach'] as const;
+
 export interface Leg {
-  kind: 'walk' | 'subway' | 'bus';
+  kind: 'walk' | (typeof KINDS)[number];
   line: string;
   from: string;
   to: string;
   minutes: number;
+  /** 탄 곳부터 내리는 곳까지 서는 곳. 걷기는 빈 목록이다. */
+  stops: string[];
   /** 도 단위 좌표 */
   points: [number, number][];
 }
@@ -197,7 +203,7 @@ export class Journey {
       const next = legs.at(-1);
       // 뒤에서부터 만들므로 이어지는 걷기는 앞에 붙인다.
       if (next?.kind === 'walk') { next.from = from; next.minutes += t / 600; next.points.unshift(a); }
-      else legs.push({ kind: 'walk', line: '', from, to, minutes: t / 600, points: [a, b] });
+      else legs.push({ kind: 'walk', line: '', from, to, minutes: t / 600, stops: [], points: [a, b] });
     };
     let s = last;
     if (s < 0) walk('출발지', target.name, total, this.start, [target.x, target.y]);
@@ -205,10 +211,11 @@ export class Journey {
     while (s >= 0) {
       if (rodeFrom[s] >= 0) {
         let e = rodeFrom[s];
-        const points = [at(s)];
-        while (previous[e] >= 0) { e = previous[e]; points.push(at(net.at[e])); }
+        const calls = [s];
+        while (previous[e] >= 0) { e = previous[e]; calls.push(net.at[e]); }
+        calls.reverse();
         const from = net.at[e], run = this.runOf(e), line = net.runLine[run];
-        legs.push({ kind: line < net.railLines ? 'subway' : 'bus', line: net.lines[line], from: stops.name[from], to: stops.name[s], minutes: (time[s] - (aboard[e] - net.board[e])) / 600, points: points.reverse() });
+        legs.push({ kind: KINDS[net.kinds[line]], line: net.lines[line], from: stops.name[from], to: stops.name[s], minutes: (time[s] - (aboard[e] - net.board[e])) / 600, stops: calls.map((c) => stops.name[c]), points: calls.map(at) });
         s = from;
       } else if (walkedFrom[s] >= 0) {
         walk(stops.name[walkedFrom[s]], stops.name[s], time[s] - time[walkedFrom[s]], at(walkedFrom[s]), at(s));
@@ -257,6 +264,7 @@ export function encodeTransit(t: TransitNetwork): Uint8Array {
   delta(t.walkFirst); delta(t.walkTo); plain(t.walkTime);
   delta(t.runFirst); delta(t.runLine); delta(t.at); plain(t.board); plain(t.leave);
   delta(t.linkFirst); delta(t.linkTo); plain(t.linkTime);
+  plain(t.kinds);
   return Uint8Array.from(bytes);
 }
 
@@ -269,10 +277,12 @@ export function decodeTransit(buf: Uint8Array): TransitNetwork {
   const text = () => { const len = uint(); const s = new TextDecoder().decode(buf.subarray(p, p + len)); p += len; return s.split('\n'); };
   if (uint() !== VERSION) throw new Error('대중교통 데이터 버전이 앱과 맞지 않습니다');
   const railLines = uint(), lines = text(), name = text();
-  return {
+  const net = {
     railLines, lines, stops: { name, x: delta(), y: delta(), station: Uint8Array.from(plain()) },
     walkFirst: delta(), walkTo: delta(), walkTime: plain(),
     runFirst: delta(), runLine: delta(), at: delta(), board: plain(), leave: plain(),
     linkFirst: delta(), linkTo: delta(), linkTime: plain(),
   };
+  // 종류가 없는 예전 파일에는 지하철과 버스만 있다.
+  return { ...net, kinds: Uint8Array.from(p < buf.length ? plain() : lines.map((_, i) => +(i >= railLines))) };
 }

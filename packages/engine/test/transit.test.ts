@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildOutgoing, dijkstra } from '../../../bench/baselines.ts';
-import { decodeTransit, encodeTransit, INF, rankPlaces, TransitFinder, walkTime, type Place, type TransitNetwork } from '../src/index.ts';
+import { decodeTransit, encodeTransit, INF, rankPlaces, TransitFinder, walkTime, withIntercity, type Intercity, type Place, type TransitNetwork } from '../src/index.ts';
 import { random } from './network.ts';
 
 /** 갈라지는 지하철, 순환 버스, 걷는 길이 섞인 대중교통망 */
@@ -24,7 +24,7 @@ function randomTransit(rnd: () => number): TransitNetwork {
   const w = csr(walks), l = csr(links);
   return {
     stops: { x: ints(Array.from({ length: n }, (_, i) => 12700000 + i * 5000)), y: new Int32Array(n).fill(3750000), station: new Uint8Array(n), name: Array.from({ length: n }, (_, i) => `정류장${i}`) },
-    walkFirst: w.first, walkTo: w.to, walkTime: w.time, lines: Array.from({ length: runs }, (_, i) => `${i}번`), railLines,
+    walkFirst: w.first, walkTo: w.to, walkTime: w.time, lines: Array.from({ length: runs }, (_, i) => `${i}번`), railLines, kinds: Uint8Array.from({ length: runs }, (_, i) => +(i >= railLines)),
     runFirst: ints(runFirst), runLine: ints(runLine), at: ints(at), board: ints(board), leave: ints(leave), linkFirst: l.first, linkTo: l.to, linkTime: l.time,
   };
 }
@@ -55,6 +55,43 @@ test('무작위 대중교통망 질의 10,000개에서 다익스트라 정답과
   }
 });
 
+test('열차와 시외버스를 더한 망도 다익스트라 정답과 같다', () => {
+  const rnd = random(77), int = (n: number) => Math.floor(rnd() * n);
+  let trains = 0;
+  for (let round = 0; round < 500; round++) {
+    const base = randomTransit(rnd), n = base.stops.x.length;
+    // 절반은 있던 정류장과 같은 자리이고 절반은 새로 생긴다.
+    const stops = Array.from({ length: 4 + int(4) }, (_, i): Intercity['stops'][number] => (i % 2 ? [`새역${i}`, 127 + rnd() * n * 0.05, 37.5] : [base.stops.name[int(n)], 127 + int(n) * 0.05, 37.5]));
+    const runs = Array.from({ length: 1 + int(4) }, () => {
+      const at = Array.from({ length: 2 + int(4) }, () => int(stops.length));
+      return { line: int(2), wait: int(20), stops: at, minutes: at.slice(1).map(() => 1 + int(30)) };
+    });
+    const net = withIntercity(base, { lines: [['KTX', 'train'], ['시외버스', 'coach']], stops, runs });
+    const finder = new TransitFinder(net, []);
+    for (let q = 0; q < 5; q++) {
+      const from = int(net.stops.x.length), found = finder.search([{ stop: from, time: 0 }]);
+      assert.deepEqual(found.time, Int32Array.from(oracle(net, from)));
+      trains += +(found.time.some((t, s) => s < n && t < INF && t < oracle(base, Math.min(from, n - 1))[s]));
+    }
+    assert.deepEqual(decodeTransit(encodeTransit(net)), net);
+    // 더하기 전의 망은 바뀌지 않는다.
+    assert.equal(base.stops.x.length, n);
+  }
+  assert.ok(trains > 100);
+});
+
+test('역 이름이 같고 가까우면 같은 역으로 보고, 새 역은 걸어서 이어진다', () => {
+  const base = randomTransit(random(9)), x = base.stops.x[1] / 1e5;
+  base.stops.name[1] = '서울역';
+  const net = withIntercity(base, { lines: [['KTX', 'train']], stops: [['서울역', x + 0.001, 37.5], ['부산역', x + 0.0012, 37.501]], runs: [{ line: 0, wait: 10, stops: [0, 1], minutes: [160] }] });
+  const n = base.stops.x.length;
+  assert.equal(net.stops.x.length, n + 1);
+  assert.equal(net.at.at(-2), 1);
+  assert.ok(Array.from(net.walkTo.subarray(net.walkFirst[n], net.walkFirst[n + 1])).includes(1));
+  const legs = new TransitFinder(net, []).from(x, 37.5)!;
+  assert.ok(legs.labels.time[n] < INF);
+});
+
 test('길 안내의 구간을 더하면 전체 시간과 같고 끊기지 않는다', () => {
   const rnd = random(5);
   let rides = 0;
@@ -67,6 +104,7 @@ test('길 안내의 구간을 더하면 전체 시간과 같고 끊기지 않는
       if (journey.placeTimes[p] >= INF) return assert.deepEqual(legs, []);
       assert.ok(Math.abs(legs.reduce((s, l) => s + l.minutes, 0) * 600 - journey.placeTimes[p]) < 1e-6);
       legs.slice(1).forEach((l, i) => assert.deepEqual(l.points[0], legs[i].points.at(-1)));
+      for (const l of legs) assert.equal(l.stops.length, l.kind === 'walk' ? 0 : l.points.length);
       rides += legs.filter((l) => l.kind !== 'walk').length;
       // 아무 곳까지 가는 길은 정류장을 더 멀리까지 보므로 같거나 더 빠르다.
       const way = journey.to(places[p])!;
