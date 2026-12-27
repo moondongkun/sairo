@@ -40,14 +40,21 @@ test('찾는 도중에 그만두고 입력 화면으로 돌아간다', async ({ 
   await open(page);
   await choose(page, 0, '강남역');
   await choose(page, 1, '노원역');
-  for (const back of [
-    // 단추는 탐색 장면이 나오는 몇 초 동안만 있다. 느린 컴퓨터에서 멈추기를 기다리다 놓치지 않게 바로 누른다.
-    () => page.getByRole('button', { name: '그만 찾기' }).click({ force: true }),
-    () => page.goBack(),
-  ]) {
+  for (const way of ['단추', '기기'] as const) {
+    // 탐색 장면은 몇 초면 끝난다. 느린 컴퓨터에서도 끝나기 전에 돌아가도록 단추가 보이는 순간 페이지 안에서 누른다.
+    const stopped = page.evaluate((way) => new Promise<boolean>((done) => {
+      const look = () => {
+        const button = document.querySelector<HTMLElement>('.clock button');
+        if (!button) return requestAnimationFrame(look);
+        const { left, top, width, height } = button.getBoundingClientRect();
+        const reachable = document.elementFromPoint(left + width / 2, top + height / 2) === button;
+        if (way === '단추') button.click(); else history.back();
+        done(reachable && button.textContent === '그만 찾기');
+      };
+      look();
+    }), way);
     await page.getByRole('button', { name: '중간지점 찾기' }).click();
-    await expect(page.locator('.clock')).toBeVisible();
-    await back();
+    expect(await stopped).toBe(true);
     await expect(heading(page, HOME)).toBeVisible();
     await expect(page.locator('.options')).toHaveCount(0);
   }
