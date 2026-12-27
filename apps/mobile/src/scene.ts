@@ -2,7 +2,9 @@ import { AttributionControl, LngLat, LngLatBounds, Map as GlMap, Marker, ScaleCo
 import mapWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { Feature, Geometry } from 'geojson';
 import type { Place } from '@sairo/engine';
-import type { Found, Option, Spot, Way } from './protocol';
+import type { Found, Option, Rails, Spot, Way } from './protocol';
+import { ColumnLayer, columnScale } from './columns';
+import { inkOn, lineColor, lineName } from './lines';
 import { WaveLayer } from './wave';
 
 setWorkerUrl(mapWorker);
@@ -25,12 +27,6 @@ const among = (c: Category): ExpressionSpecification => ['any', ['in', ['get', '
 const categoryOf = (p: Record<string, unknown>) => ORDER.find((c) => CATEGORY[c].classes.includes(String(p.class)) || CATEGORY[c].kinds.includes(String(p.subclass)));
 const NAME: ExpressionSpecification = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
 
-/** 노선을 알아보기 쉽게 실제 노선도에 가까운 색을 쓴다. 어두운 색은 밤 지도에서 보이게 밝힌다. */
-const RAIL: [RegExp, string][] = [
-  [/^1호선/, '#4a6fd0'], [/^2호선/, '#3cb44a'], [/^3호선/, '#ef7c1c'], [/^4호선/, '#2fa8e0'], [/^5호선/, '#a065d8'], [/^6호선/, '#cd7c2f'], [/^7호선/, '#8a9a35'], [/^8호선/, '#ea3c78'], [/^9호선/, '#c4a968'],
-  [/^부산 1/, '#f06a00'], [/^부산 2/, '#5fb95a'], [/^부산 3/, '#c79a55'], [/^부산 경량/, '#4a9bdc'], [/수인/, '#f5c02c'], [/경의/, '#6fc7a5'], [/신분당/, '#e0445c'], [/공항철도/, '#3f9fd8'], [/광역급행/, '#b06aa8'], [/경춘/, '#27b08a'], [/신림/, '#7a90d0'], [/우이/, '#c2c83c'], [/골드/, '#b8923a'], [/서해/, '#8fc744'], [/경강/, '#3f7fd8'], [/인천 도시철도 1/, '#7ca8e0'], [/인천 도시철도 2/, '#f2a86a'], [/대구 도시철도 1/, '#e8553f'], [/대구 도시철도 2/, '#3fae6a'], [/대구 도시철도 3/, '#f0b43a'],
-];
-const railColor = (line: string) => RAIL.find(([name]) => name.test(line))?.[1] ?? '#8f9db8';
 const NONE = { type: 'FeatureCollection' as const, features: [] };
 
 const NIGHT = '#0e1626';
@@ -71,11 +67,48 @@ async function loadStyle(): Promise<StyleSpecification> {
 function see(source: string, { properties, geometry: g }: { properties: Record<string, unknown> | null; geometry: Geometry }): Seen | null {
   const p = properties as Record<string, never>;
   if (g.type !== 'Point') return null;
-  const [lon, lat] = source === 'stations' ? [p.lon, p.lat] : g.coordinates;
+  const [lon, lat] = source === 'stations' || source === 'rail-stops' ? [p.lon, p.lat] : g.coordinates;
   if (source === 'parking') return { label: p.label, lon, lat, kind: '주차장' };
-  if (source !== 'openmaptiles') return { label: p.label, lon, lat, kind: source === 'stations' ? '지하철역' : '저장한 장소' };
+  if (source !== 'openmaptiles') return { label: p.label, lon, lat, kind: source === 'stations' || source === 'rail-stops' ? '지하철역' : '저장한 장소' };
   const c = categoryOf(p);
   return { label: p['name:ko'] ?? p.name, lon, lat, kind: c ? CATEGORY[c].label : '장소' };
+}
+
+/** 역을 지나는 부드러운 곡선(Catmull-Rom). 역의 자리는 바뀌지 않는다. */
+function smooth(path: [number, number][]): [number, number][] {
+  const out: [number, number][] = [], last = path.length - 1;
+  for (let i = 0; i < last; i++) {
+    const [a, b, c, d] = [path[Math.max(0, i - 1)], path[i], path[i + 1], path[Math.min(last, i + 2)]];
+    // 역 사이 거리가 크게 다를 때 선이 부풀지 않게, 당기는 힘을 이 구간 길이로 맞춘다.
+    const size = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]) || 1e-9, own = size(b, c);
+    const from = [0, 1].map((k) => ((c[k] - a[k]) / size(a, c)) * own * 0.8), to = [0, 1].map((k) => ((d[k] - b[k]) / size(b, d)) * own * 0.8);
+    for (let s = 0; s < 8; s++) {
+      const t = s / 8, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((k) => (2 * t3 - 3 * t2 + 1) * b[k] + (t3 - 2 * t2 + t) * from[k] + (3 * t2 - 2 * t3) * c[k] + (t3 - t2) * to[k]) as [number, number]);
+    }
+  }
+  return [...out, path[last]];
+}
+
+/** 노선 이름표 그림. 지도 글꼴을 받지 못해도 보이도록 기기 글꼴로 그린다. */
+function sign(name: string, color: string): ImageData {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d', { willReadFrequently: true })!, font = "600 33px -apple-system, 'Apple SD Gothic Neo', system-ui, 'Noto Sans KR', sans-serif";
+  c.font = font;
+  canvas.width = Math.ceil(c.measureText(name).width) + 42;
+  canvas.height = 54;
+  c.beginPath();
+  c.roundRect(3, 3, canvas.width - 6, 48, 24);
+  c.fillStyle = color;
+  c.fill();
+  c.lineWidth = 4;
+  c.strokeStyle = NIGHT;
+  c.stroke();
+  c.font = font;
+  c.fillStyle = inkOn(color);
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(name, canvas.width / 2, 28);
+  return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 /** 놀거리 점수에 맞는 빛기둥 높이(화면 px) */
@@ -85,6 +118,7 @@ const columnHeight = (hot: number) => COLUMN.height * Math.max(0.08, (hot / 100)
 export class Scene {
   readonly map: GlMap;
   private readonly wave = new WaveLayer();
+  private readonly columns = new ColumnLayer();
   private readonly loaded: Promise<void>;
   private starts: Marker[] = [];
   private meeting: Marker | null = null;
@@ -98,6 +132,15 @@ export class Scene {
     this.map.addControl(new AttributionControl({ compact: true, customAttribution: style === EMPTY ? '© OpenStreetMap contributors' : undefined }), 'top-left');
     this.map.addControl(new ScaleControl({ maxWidth: 80 }), 'top-left');
     this.listen();
+    // 출처는 처음 5초 동안 펼쳐 보이고 접는다. 누르면 다시 펼친다.
+    setTimeout(() => {
+      const credit = container.querySelector('.maplibregl-ctrl-attrib');
+      credit?.classList.remove('maplibregl-compact-show');
+      credit?.removeAttribute('open');
+    }, 5000);
+    let rest = 0;
+    this.map.on('movestart', () => { clearTimeout(rest); container.classList.add('moving'); });
+    this.map.on('moveend', () => { clearTimeout(rest); rest = window.setTimeout(() => container.classList.remove('moving'), 1200); });
     this.map.touchZoomRotate.disableRotation();
     this.loaded = new Promise((done) => this.map.once('load', () => {
       if (style.sources.openmaptiles) this.map.addLayer({
@@ -113,7 +156,10 @@ export class Scene {
       const text = (field: ExpressionSpecification, size = 12) => ({ 'text-field': field, 'text-font': ['Noto Sans Regular'], 'text-size': size, 'text-offset': [0, 0.8] as [number, number], 'text-anchor': 'top' as const, 'text-max-width': 8, 'text-optional': true });
       const ink = { 'text-color': '#dbe6f8', 'text-halo-color': NIGHT, 'text-halo-width': 1.4 };
       this.map.addSource('rails', { type: 'geojson', data: NONE });
-      this.map.addLayer({ id: 'rails', type: 'line', source: 'rails', layout: { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 14, 5] } });
+      const railLayout = { 'line-cap': 'round', 'line-join': 'round', visibility: 'none' } as const;
+      const railWidth = (extra: number): ExpressionSpecification => ['interpolate', ['exponential', 1.4], ['zoom'], 7, 1.4 + extra, 11, 3 + extra, 16, 8 + extra * 1.5];
+      this.map.addLayer({ id: 'rails-edge', type: 'line', source: 'rails', layout: railLayout, paint: { 'line-color': NIGHT, 'line-width': railWidth(2.5), 'line-opacity': 0.9 } });
+      this.map.addLayer({ id: 'rails', type: 'line', source: 'rails', layout: railLayout, paint: { 'line-color': ['get', 'color'], 'line-width': railWidth(0) } });
       this.map.addLayer(this.wave);
       if (names) {
         const color: ExpressionSpecification = ['case', ...ORDER.flatMap((c) => [among(c), CATEGORY[c].color]), '#93a7c4'] as unknown as ExpressionSpecification;
@@ -122,6 +168,14 @@ export class Scene {
       }
       this.map.addSource('stations', { type: 'geojson', data: NONE });
       this.map.addLayer({ id: 'stations', type: 'circle', source: 'stations', minzoom: 11.5, paint: { 'circle-color': '#fff', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11.5, 2, 15, 5], 'circle-stroke-color': '#4a6fd0', 'circle-stroke-width': 2 } });
+      // 노선을 켜면 역을 노선 색으로 그리고, 갈아타는 역은 크고 하얗게 그린다.
+      this.map.addSource('rail-stops', { type: 'geojson', data: NONE });
+      const change: ExpressionSpecification = ['get', 'change'];
+      this.map.addLayer({
+        id: 'rail-stops', type: 'circle', source: 'rail-stops', minzoom: 10, filter: ['any', change, ['>=', ['zoom'], 11.5]], layout: { visibility: 'none' },
+        paint: { 'circle-color': '#fff', 'circle-stroke-color': ['case', change, NIGHT, ['get', 'color']], 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 15, 3], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, ['case', change, 2.6, 1.5], 15, ['case', change, 8, 5]] },
+      });
+      this.map.addLayer({ id: 'rail-signs', type: 'symbol', source: 'rails', minzoom: 9.5, layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 260, 'icon-image': ['get', 'sign'], 'icon-rotation-alignment': 'viewport', 'icon-padding': 6 } });
       if (names) this.map.addLayer({ id: 'station-names', type: 'symbol', source: 'stations', minzoom: 12.5, layout: text(['get', 'label'], 13), paint: ink });
       this.map.addSource('saved', { type: 'geojson', data: NONE });
       this.map.addLayer({ id: 'saved', type: 'circle', source: 'saved', paint: { 'circle-color': '#ffcc00', 'circle-radius': 7, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5 } });
@@ -140,12 +194,9 @@ export class Scene {
       this.map.addSource('ruler', { type: 'geojson', data: NONE });
       this.map.addLayer({ id: 'ruler', type: 'line', source: 'ruler', layout, paint: { 'line-color': '#fff', 'line-width': 3, 'line-dasharray': [1, 1.6] } });
       this.map.addLayer({ id: 'ruler-dots', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#fff', 'circle-radius': 6, 'circle-stroke-color': '#0071eb', 'circle-stroke-width': 3 } });
-      this.map.addSource('columns', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-      this.map.addLayer({
-        id: 'columns', type: 'fill-extrusion', source: 'columns',
-        paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-opacity': 0.75, 'fill-extrusion-vertical-gradient': false },
-      });
+      this.map.addLayer(this.columns);
       this.map.on('moveend', () => this.drawColumns());
+      this.map.on('zoom', () => { if (this.tilted && this.chosen) this.meeting?.setOffset(this.above(this.chosen)); });
       this.map.on('idle', () => this.onRest?.());
       done();
     }));
@@ -200,7 +251,7 @@ export class Scene {
     });
     this.map.on('click', (e) => {
       if (this.held || onMarker(e.originalEvent)) return;
-      const { x: px, y: py } = e.point, layers = ['parking', 'parking-names', 'saved', 'saved-names', 'stations', 'station-names', 'shops', 'shop-names'].filter((id) => this.map.getLayer(id));
+      const { x: px, y: py } = e.point, layers = ['parking', 'parking-names', 'saved', 'saved-names', 'rail-stops', 'stations', 'station-names', 'shops', 'shop-names'].filter((id) => this.map.getLayer(id));
       const at = this.map.queryRenderedFeatures([[px - 14, py - 14], [px + 14, py + 14]], { layers }), seen = at.map((f) => see(f.source, f)).find((s) => s);
       this.onTap?.(e.lngLat.lng, e.lngLat.lat, seen ?? null);
     });
@@ -246,11 +297,18 @@ export class Scene {
     });
   }
 
-  setRails(lines: { line: string; hops: [number, number][][] }[]): void {
-    void this.loaded.then(() => this.fill('rails', lines.map(({ line, hops }) => ({ type: 'Feature', properties: { color: railColor(line) }, geometry: { type: 'MultiLineString', coordinates: hops } }))));
+  setRails({ lines, stops }: Rails): void {
+    void this.loaded.then(() => {
+      for (const { line } of lines) if (!this.map.hasImage(`sign ${lineName(line)}`)) this.map.addImage(`sign ${lineName(line)}`, sign(lineName(line), lineColor(line)), { pixelRatio: 3 });
+      this.fill('rails', lines.map(({ line, paths }) => ({ type: 'Feature', properties: { color: lineColor(line), sign: `sign ${lineName(line)}` }, geometry: { type: 'MultiLineString', coordinates: paths.map(smooth) } })));
+      this.fill('rail-stops', stops.map((s) => ({ type: 'Feature', properties: { label: s.label, lon: s.lon, lat: s.lat, color: lineColor(s.lines[0]), change: new Set(s.lines.map(lineName)).size > 1 }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })));
+    });
   }
   showRails(on: boolean): void {
-    void this.loaded.then(() => this.map.setLayoutProperty('rails', 'visibility', on ? 'visible' : 'none'));
+    void this.loaded.then(() => {
+      for (const id of ['rails-edge', 'rails', 'rail-stops', 'rail-signs']) this.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+      this.map.setLayoutProperty('stations', 'visibility', on ? 'none' : 'visible');
+    });
   }
   setSaved(spots: Spot[]): void {
     void this.loaded.then(() => this.fill('saved', spots.map((s) => ({ type: 'Feature', properties: { label: s.label }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } }))));
@@ -327,23 +385,20 @@ export class Scene {
 
   /** 놀거리가 많을수록 높은 빛기둥. 화면에 보이는 곳 가운데 점수가 높은 순서로 세운다. */
   private drawColumns(): void {
-    const source = this.map.getSource('columns') as GeoJSONSource | undefined;
-    if (!source) return;
+    if (!this.map.getLayer('columns')) return;
     const bounds = this.map.getBounds(), chosen = this.chosen;
     const same = (p: Place) => !!chosen && p.name === chosen.name && p.x === chosen.lon;
-    const shown = this.tilted ? this.venues.filter((p) => same(p) || (p.hot! >= 50 && bounds.contains([p.x, p.y]))).sort((a, b) => +same(b) - +same(a) || b.hot! - a.hot!).slice(0, 70) : [];
-    source.setData({
-      type: 'FeatureCollection',
-      features: shown.map((p) => {
-        const scale = (78271.5 * Math.cos((p.y * Math.PI) / 180)) / 2 ** this.map.getZoom();
-        const radius = scale * COLUMN.radius * (same(p) ? 1.35 : 1), ring = Array.from({ length: 25 }, (_, i): [number, number] => {
-          const a = (i / 24) * 2 * Math.PI;
-          return [p.x + (Math.cos(a) * radius) / (111320 * Math.cos((p.y * Math.PI) / 180)), p.y + (Math.sin(a) * radius) / 111320];
-        });
-        const color = same(p) ? '#ffffff' : p.hot! >= 85 ? '#ffb340' : p.hot! >= 65 ? '#b07f4e' : '#5b678a';
-        return { type: 'Feature' as const, properties: { color, height: columnHeight(p.hot!) * scale }, geometry: { type: 'Polygon' as const, coordinates: [ring] } };
-      }),
-    });
+    const shown = this.tilted ? this.venues.filter((p) => same(p) || (p.hot! >= 50 && bounds.contains([p.x, p.y]))).sort((a, b) => +same(b) - +same(a) || b.hot! - a.hot!) : [];
+    // 기둥끼리 겹쳐 한 덩어리로 보이지 않게, 더 높은 기둥 가까이에 있는 곳은 건너뛴다.
+    const zoom = this.map.getZoom(), apart = (COLUMN.radius * 3.2 * columnScale(zoom) * 360) / (512 * 2 ** zoom), kept: Place[] = [];
+    for (const p of shown) {
+      if (kept.length === 70) break;
+      if (kept.every((q) => Math.hypot(p.x - q.x, (p.y - q.y) / Math.cos((p.y * Math.PI) / 180)) >= apart)) kept.push(p);
+    }
+    this.columns.set(kept.map((p) => ({
+      lon: p.x, lat: p.y, height: columnHeight(p.hot!), radius: COLUMN.radius * (same(p) ? 1.35 : 1),
+      color: same(p) ? '#ffffff' : p.hot! >= 85 ? '#ffb340' : p.hot! >= 65 ? '#b07f4e' : '#5b678a',
+    })));
   }
 
   destroy(): void {
@@ -415,6 +470,11 @@ export class Scene {
     const marker = new Marker({ element }).setLngLat([at.lon, at.lat]).addTo(this.map);
   }
 
+  /** 이름표가 빛기둥 바로 위에 오는 자리 */
+  private above(option: Option): [number, number] {
+    return [0, this.tilted ? -columnHeight(option.hot ?? 0) * columnScale(this.map.getZoom()) * Math.sin((TILT * Math.PI) / 180) - 8 : -6];
+  }
+
   /** 고른 장소와 길을 보여준다. close면 장소 주변을 크게 본다. */
   showOption(option: Option, colors: string[], padding: Padding, close = false): void {
     this.chosen = option;
@@ -424,7 +484,7 @@ export class Scene {
     const element = document.createElement('div');
     element.className = 'meeting';
     element.textContent = option.name;
-    this.meeting = new Marker({ element, anchor: 'bottom', offset: [0, this.tilted ? -columnHeight(option.hot ?? 0) * Math.sin((TILT * Math.PI) / 180) - 8 : -6] }).setLngLat([option.lon, option.lat]).addTo(this.map);
+    this.meeting = new Marker({ element, anchor: 'bottom', offset: this.above(option) }).setLngLat([option.lon, option.lat]).addTo(this.map);
     this.drawColumns();
     if (close) this.map.easeTo({ center: [option.lon, option.lat], zoom: 15.6, pitch: this.tilted ? TILT : 0, bearing: this.tilted ? -20 : 0, padding, duration: calm() ? 0 : 900 });
     else this.fit([[option.lon, option.lat], ...option.routes.flat().flatMap((p) => p.points)], padding);

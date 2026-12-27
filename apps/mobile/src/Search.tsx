@@ -1,14 +1,14 @@
-import type { Place } from '@sairo/engine';
-import { useMemo, useState } from 'react';
+import { parseAddress, type AddressHit, type Place } from '@sairo/engine';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icon';
 import { locate, near, region } from './places';
 import type { Spot } from './protocol';
 import { addRecent, loadRecent, loadSaved, removeSpot } from './saved';
 
-interface Props { places: Place[]; color?: string; label: string; choose: (s: Spot) => void; pick?: () => void }
+interface Props { places: Place[]; color?: string; label: string; choose: (s: Spot) => void; pick?: () => void; address: (text: string) => Promise<AddressHit[] | null> }
 
-/** 이름으로 장소를 찾는다. pick이 있으면 지도에서 고르거나 현재 위치를 쓸 수 있다. */
-export function Search({ places, color, label, choose, pick }: Props) {
+/** 이름이나 도로명주소로 장소를 찾는다. pick이 있으면 지도에서 고르거나 현재 위치를 쓸 수 있다. */
+export function Search({ places, color, label, choose, pick, address }: Props) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('');
   const [saved, setSaved] = useState(loadSaved);
@@ -24,6 +24,16 @@ export function Search({ places, color, label, choose, pick }: Props) {
     };
     return places.map((p) => ({ p, s: score(p) })).filter((x) => x.s > -Infinity).sort((a, b) => b.s - a.s).slice(0, 30).map((x) => ({ ...x.p, region: region(places, x.p) }));
   }, [q, places]);
+  const asked = useMemo(() => parseAddress(text), [text]);
+  // 찾는 동안 앞의 결과를 지우지 않아 목록이 깜빡이지 않는다. null이면 자료를 읽지 못한 것이다.
+  const [found, setFound] = useState<{ text: string; hits: AddressHit[] | null }>({ text: '', hits: [] });
+  useEffect(() => {
+    if (!asked) return setFound({ text, hits: [] });
+    let old = false;
+    const timer = setTimeout(() => void address(text).then((hits) => { if (!old) setFound({ text, hits }); }), 120);
+    return () => { old = true; clearTimeout(timer); };
+  }, [text]);
+  const looking = !!asked && found.text !== text, hits = asked ? found.hits ?? [] : [];
   const take = (spot: Spot) => {
     addRecent(spot);
     choose(spot);
@@ -33,7 +43,7 @@ export function Search({ places, color, label, choose, pick }: Props) {
       <div className="bar">
         <div className="field">
           {color ? <i style={{ background: color }} /> : <Icon name="search" />}
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="역, 동네, 학교 이름" aria-label={`${label} 이름`} enterKeyHint="search" />
+          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="주소, 역, 동네 이름" aria-label={`${label} 이름`} enterKeyHint="search" />
         </div>
         <button className="plain" onClick={() => history.back()}>닫기</button>
       </div>
@@ -62,6 +72,13 @@ export function Search({ places, color, label, choose, pick }: Props) {
             ))}
           </ul>
         )}
+        {hits.length > 0 && (
+          <ul className="group" aria-label="주소 검색 결과">
+            {hits.map((h) => (
+              <li key={`${h.region}${h.label}`}><button onClick={() => take({ label: h.label, lon: h.lon, lat: h.lat })}>{h.label}<small>{h.region}{h.match === 'near' ? ', 이웃 번호로 짐작한 위치' : h.match === 'road' ? (asked!.main ? ', 이 번호는 자료에 없어 길만 찾았어요' : ', 길 가운데') : ''}</small></button></li>
+            ))}
+          </ul>
+        )}
         {results.length > 0 && (
           <ul className="group" aria-label="검색 결과">
             {results.map((p) => (
@@ -70,7 +87,8 @@ export function Search({ places, color, label, choose, pick }: Props) {
           </ul>
         )}
       </div>
-      {q && !results.length && !mine.length && <p className="message">‘{text}’ 검색 결과가 없어요. 가까운 역이나 동네 이름으로 찾아 주세요.</p>}
+      {hits.some((h) => h.match !== 'exact') && asked!.main > 0 && pick && <p className="note">위치가 조금 다를 수 있어요. 고른 다음 지도에서 점을 끌어 맞출 수 있어요.</p>}
+      {q && !looking && !hits.length && !results.length && !mine.length && <p className="message">{asked && !found.hits ? '주소 자료를 읽지 못했어요. 가까운 역이나 동네 이름으로 찾아 주세요.' : `‘${text}’ 검색 결과가 없어요. ${/\d+(-\d+)?$/.test(text.trim()) ? '지번 말고 도로명주소(예: 진관4로 48-8)로 찾아 주세요.' : '도로명주소나 가까운 역, 동네 이름으로 찾아 주세요.'}`}</p>}
     </section>
   );
 }

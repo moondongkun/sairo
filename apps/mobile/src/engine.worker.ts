@@ -1,5 +1,5 @@
-import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, walkTime, withIntercity, type Incoming, type Intercity, type Journey, type Leg, type Place, type RoadNetwork } from '@sairo/engine';
-import type { Found, Part, Reply, Request, Spot, WayRequest, Ways } from './protocol';
+import { AddressBook, allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, walkTime, withIntercity, type Incoming, type Intercity, type Journey, type Leg, type Place, type RoadNetwork } from '@sairo/engine';
+import type { AddressRequest, Found, Part, Rails, Reply, Request, Spot, WayRequest, Ways } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
 
@@ -53,7 +53,19 @@ const streets = ready.then(() => new Promise<number>((done) => setTimeout(() => 
   done(performance.now() - before);
 })));
 
-self.onmessage = async ({ data }: MessageEvent<Request | WayRequest>) => {
+let book: Promise<AddressBook> | undefined;
+/** 주소는 처음 찾을 때 읽는다. 실패하면 다음에 다시 읽는다. */
+async function addresses(text: string) {
+  book ??= (async () => {
+    const response = await fetch(new URL('/data/address.bin', self.location.origin));
+    if (!response.ok || !response.body) throw new Error(`address.bin: ${response.status}`);
+    return new AddressBook(new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+  })();
+  try { return (await book).search(text); } catch { book = undefined; return null; }
+}
+
+self.onmessage = async ({ data }: MessageEvent<Request | WayRequest | AddressRequest>) => {
+  if ('address' in data) return post({ type: 'addresses', id: data.id, hits: await addresses(data.address) });
   await ready;
   const streetsMs = await streets;
   if ('from' in data) return post({ type: 'ways', id: data.id, ways: ways(data) });
@@ -100,21 +112,40 @@ interface Travel {
   wave: (limit: number, budget: number, anchor: [number, number]) => Float32Array;
 }
 
-function rails(): { line: string; hops: [number, number][][] }[] {
-  const { net } = transit, { x, y } = net.stops, at = (s: number): [number, number] => [x[s] / 1e5, y[s] / 1e5];
-  const lines = net.lines.slice(0, net.railLines).map((line) => ({ line, hops: [] as [number, number][][] })), seen = new Set<string>();
+/** 지도에 그릴 지하철 노선. 역과 역 사이를 이어 끊기지 않는 길로 만들고, 역마다 지나는 노선을 모은다. */
+function rails(): Rails {
+  const { net } = transit, { x, y, name } = net.stops, stops: Rails['stops'] = [], links = Array.from({ length: net.railLines }, () => new Map<number, Set<number>>());
   for (let run = 0; run < net.runLine.length; run++) {
     const line = net.runLine[run];
     // 급행은 일반 열차와 같은 선로라 겹쳐 그리지 않는다.
     if (line >= net.railLines || /급행$|직통/.test(net.lines[line])) continue;
     for (let e = net.runFirst[run]; e < net.runFirst[run + 1]; e++) for (let l = net.linkFirst[e]; l < net.linkFirst[e + 1]; l++) {
-      const a = net.at[e], b = net.at[net.linkTo[l]], key = `${line} ${Math.min(a, b)} ${Math.max(a, b)}`;
-      if (a === b || seen.has(key)) continue;
-      seen.add(key);
-      lines[line].hops.push([at(a), at(b)]);
+      const a = net.at[e], b = net.at[net.linkTo[l]];
+      if (a !== b) for (const [p, q] of [[a, b], [b, a]]) links[line].set(p, (links[line].get(p) ?? new Set()).add(q));
     }
   }
-  return lines.filter((l) => l.hops.length);
+  const lines = links.map((near, line) => {
+    const paths: [number, number][][] = [], used = new Set<string>(), key = (a: number, b: number) => `${Math.min(a, b)} ${Math.max(a, b)}`;
+    // 끝역과 갈림역에서 먼저 출발하고, 남은 고리는 아무 역에서나 출발한다.
+    for (const start of [...near.keys()].sort((a, b) => +(near.get(a)!.size === 2) - +(near.get(b)!.size === 2))) for (const first of near.get(start)!) {
+      if (used.has(key(start, first))) continue;
+      const path = [start];
+      for (let from = start, to: number | undefined = first; to !== undefined;) {
+        used.add(key(from, to));
+        path.push(to);
+        const here: number = to, next: number[] = near.get(here)!.size === 2 ? [...near.get(here)!].filter((n) => !used.has(key(here, n))) : [];
+        [from, to] = [here, next[0]];
+      }
+      paths.push(path.map((s) => [x[s] / 1e5, y[s] / 1e5]));
+    }
+    for (const s of near.keys()) {
+      const same = stops.find((o) => o.label === name[s] && meters(o.lon * 1e5, o.lat * 1e5, x[s], y[s]) < 600);
+      if (same) same.lines.push(net.lines[line]);
+      else stops.push({ label: name[s], lon: x[s] / 1e5, lat: y[s] / 1e5, lines: [net.lines[line]] });
+    }
+    return { line: net.lines[line], paths };
+  });
+  return { lines: lines.filter((l) => l.paths.length), stops };
 }
 
 /** 두 곳 사이의 대중교통, 자동차, 걷는 길 */

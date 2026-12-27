@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { lineName } from './lines';
 import { distance, distanceBetween, duration } from './places';
 import type { Way } from './protocol';
 
 type Leg = Way['legs'][number];
-export const rideName = (l: Leg) => (l.kind === 'bus' ? `${l.line}번 버스` : l.line);
+export const rideName = (l: Leg) => (l.kind === 'bus' ? `${l.line}번 버스` : lineName(l.line));
 const lengthOf = (l: Leg) => l.points.reduce((sum, [lon, lat], i) => sum + (i ? distanceBetween({ lon, lat }, { lon: l.points[i - 1][0], lat: l.points[i - 1][1] }) : 0), 0);
 /** 구간의 끝에 닿았다고 보는 거리(m). 정류장과 역은 걸을 때보다 넓게 본다. */
 const NEAR = { walk: 40, bus: 120, subway: 250, coach: 300, train: 400, car: 100 };

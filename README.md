@@ -25,6 +25,7 @@ The search runs on the phone. Starting points never leave the device, and the ap
 - **Places with more to do first:** a place with little to do counts as up to 15 minutes further away for everyone, so a lively area wins over a quiet station nearby. It is on by default, explained in the app, and can be switched off in settings. See [docs/hot-places.md](docs/hot-places.md).
 - **3D map:** buildings, and a column of light at each place that is taller where there is more to do.
 - **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests two others at least 1 km apart.
+- **Address search:** type a road-name address such as 진관4로 48-8 and start from there. The search runs on the phone. A number missing from the data is placed between its neighbours and labelled as an estimate. See [docs/address.md](docs/address.md).
 - **Exact starting points:** press and hold the map to start from there, drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
 - **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
 - **Step-by-step transit guidance:** pick one of the people and follow their route: walk, board, get off. With location permission it moves to the next step by itself; the location stays on the phone.
@@ -62,7 +63,7 @@ cd sairo
 npm install
 ```
 
-The networks are built from public data (about 420 MB of downloads, then about two minutes):
+The networks are built from public data (about 810 MB of downloads, then a few minutes):
 
 ```bash
 npm run data     # download sources into data/raw/
@@ -116,6 +117,7 @@ On Windows, use `.\gradlew.bat`. Keep the checkout on a path without Korean char
 | 인천광역시 [버스노선별 정류장](https://www.data.go.kr/data/15048265/fileData.do), 부산광역시 [버스노선별 승하차](https://www.data.go.kr/data/15123610/fileData.do), 대구광역시 [정류소별 노선별 배차간격](https://www.data.go.kr/data/15060936/fileData.do) | Bus routes in those cities | 이용허락범위 제한 없음 |
 | 국토교통부 [전국 버스정류장 위치정보](https://www.data.go.kr/data/15067528/fileData.do) | Stop locations | 이용허락범위 제한 없음 |
 | 전국 [주차장정보표준데이터](https://www.data.go.kr/data/15012896/standard.do) | Car parks, opening hours and prices | 이용허락범위 제한 없음 |
+| 소상공인시장진흥공단 [상가정보](https://www.data.go.kr/data/15083033/fileData.do), 한국승강기안전공단 [건물 좌표](https://www.data.go.kr/data/15156424/fileData.do) | Road-name addresses and their coordinates | 이용허락범위 제한 없음 |
 | 한국철도공사 [KTX 노선별 역정보](https://www.data.go.kr/data/15127571/fileData.do), [여객열차 운행횟수](https://www.data.go.kr/data/15068409/fileData.do) | Checked by hand when listing train stops and frequencies | 이용허락범위 제한 없음 |
 | 한국도로공사 [버스 소요시간](https://www.data.go.kr/data/15103539/fileData.do), [강원](https://www.data.go.kr/data/15160531/fileData.do)·[광양](https://www.data.go.kr/data/15041760/fileData.do) 시외버스 | Intercity buses, see [docs/intercity.md](docs/intercity.md) | 이용허락범위 제한 없음 |
 

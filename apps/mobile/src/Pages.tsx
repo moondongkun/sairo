@@ -81,7 +81,7 @@ export function SettingsPage({ settings, change, help }: { settings: Settings; c
         <button className="link" disabled={!recent} onClick={() => { clearRecent(); setRecent(0); }}>{recent ? '최근 검색 지우기' : '최근 검색이 없어요'}</button>
       </div>
       <p className="note">출발지, 저장한 장소, 최근 검색은 이 기기에만 있어요. 네이버 지도나 카카오맵을 열 때만 고른 장소와 길이 그쪽으로 전해져요.</p>
-      <p className="note">지도와 가게 정보는 OpenStreetMap, 놀거리는 서울시 상권분석서비스, 주차장은 전국주차장정보표준데이터로 만들었어요.</p>
+      <p className="note">지도와 가게 정보는 OpenStreetMap, 놀거리는 서울시 상권분석서비스, 주소는 소상공인시장진흥공단 상가정보와 한국승강기안전공단 건물 좌표, 주차장은 전국주차장정보표준데이터로 만들었어요.</p>
     </Page>
   );
 }
