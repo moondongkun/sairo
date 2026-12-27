@@ -40,28 +40,49 @@ test('찾는 도중에 그만두고 입력 화면으로 돌아간다', async ({ 
   await open(page);
   await choose(page, 0, '강남역');
   await choose(page, 1, '노원역');
-  await both(page, () => page.getByRole('button', { name: '중간지점 찾기' }).click(), () => expect(page.locator('.clock')).toBeVisible(), () => expect(heading(page, HOME)).toBeVisible(), '그만 찾기');
+  for (const back of [
+    // 단추는 탐색 장면이 나오는 몇 초 동안만 있다. 느린 컴퓨터에서 멈추기를 기다리다 놓치지 않게 바로 누른다.
+    () => page.getByRole('button', { name: '그만 찾기' }).click({ force: true }),
+    () => page.goBack(),
+  ]) {
+    await page.getByRole('button', { name: '중간지점 찾기' }).click();
+    await expect(page.locator('.clock')).toBeVisible();
+    await back();
+    await expect(heading(page, HOME)).toBeVisible();
+    await expect(page.locator('.options')).toHaveCount(0);
+  }
   // 그만둔 탐색의 결과가 나중에 나타나지 않는다.
   await page.waitForTimeout(5000);
   await expect(page.locator('.options')).toHaveCount(0);
 });
 
-test('결과에서 연 화면은 모두 결과로, 결과는 입력 화면으로 돌아간다', async ({ page }) => {
+/** 자동차가 섞인 결과 화면을 연다. */
+async function openResult(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page);
   await choose(page, 0, '강남역');
   await choose(page, 1, '노원역');
   await setMode(page, 1, '자동차');
   await find(page);
-  const result = () => expect(page.getByRole('group', { name: '추천 장소' })).toBeVisible();
-  const way = () => expect(heading(page, '길찾기')).toBeVisible();
+  return () => expect(page.getByRole('group', { name: '추천 장소' })).toBeVisible();
+}
+
+test('길찾기는 결과로, 길 안내는 길찾기로 돌아간다', async ({ page }) => {
+  const result = await openResult(page), way = () => expect(heading(page, '길찾기')).toBeVisible();
   await both(page, () => page.getByRole('button', { name: '길 안내' }).click(), way, result);
   await page.getByRole('button', { name: '길 안내' }).click();
   await both(page, () => page.getByRole('button', { name: '길 안내 시작' }).click(), () => expect(page.locator('div.guide')).toBeVisible(), way, '안내 닫기');
-  await page.goBack();
-  if (await page.locator('.park:enabled').count()) await both(page, () => page.locator('.park').click(), () => expect(heading(page, '주차장')).toBeVisible(), result);
+});
+
+test('주차장과 주변 보기는 결과로 돌아간다', async ({ page }) => {
+  const result = await openResult(page);
+  await both(page, () => page.locator('.park').click(), () => expect(heading(page, '주차장')).toBeVisible(), result);
   await both(page, () => page.getByRole('button', { name: '음식점', exact: true }).click(), () => expect(heading(page, /음식점/)).toBeVisible(), result);
   await expect(page.locator('.chips [aria-pressed=true]')).toHaveCount(0);
+});
+
+test('추천 기준은 결과로, 결과는 입력 화면으로 돌아간다', async ({ page }) => {
+  const result = await openResult(page);
   await both(page, () => page.getByRole('button', { name: '추천 기준 알아보기' }).click(), () => expect(page.getByRole('heading', { name: '놀거리', exact: true })).toBeVisible(), result);
   await both(page, async () => { if (await page.locator('.options').count() === 0) await find(page); }, result, () => expect(heading(page, HOME)).toBeVisible());
 });
