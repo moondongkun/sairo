@@ -183,6 +183,8 @@ export function App() {
   useEffect(() => { if (scened) scene.current?.showRails(settings.rails); }, [scened, settings.rails]);
   useEffect(() => { if (scened) scene.current?.setSaved(saved); }, [scened, saved]);
   useEffect(() => { if (scened) scene.current?.setRuler(view === 'measure' ? ruler : []); }, [scened, view, ruler]);
+  useLayoutEffect(() => { document.documentElement.classList.toggle('contrast', settings.contrast); }, [settings.contrast]);
+  useEffect(() => { if (scened) scene.current?.setContrast(settings.contrast); }, [scened, settings.contrast]);
   const change = (next: typeof settings) => { saveSettings(next); setSettings(next); };
   const tilt = () => {
     void scene.current?.tilt(!three);
@@ -380,7 +382,7 @@ export function App() {
                     {people.map((p, i) => (
                       <li key={p.color}>
                         <button className="where" disabled={!places} onClick={() => { setActive(i); search('start'); }}>
-                          <i style={{ background: p.color }} />
+                          <i data-n={i + 1} style={{ background: p.color }} />
                           <span className={p.spot ? '' : 'empty'}>{p.spot?.label ?? '출발지 입력'}</span>
                         </button>
                         <button className="mode" aria-label={`이동수단 ${MODE[p.mode]}, 눌러서 바꾸기`} onClick={() => setPeople(people.map((q, j) => (j === i ? { ...q, mode: q.mode === 'car' ? 'transit' : 'car' } : q)))}><Icon name={p.mode} />{MODE[p.mode]}</button>
@@ -529,7 +531,7 @@ export function App() {
                   {people.map((p, i) => (
                     <li key={p.color}>
                       <button aria-label={`${p.spot!.label}에서 가는 길 보기, ${duration(choice.minutes[i])}`} onClick={() => startWay(choiceSpot, p)}>
-                        <span>{p.spot!.label}</span>
+                        <span><em data-n={i + 1} style={{ background: p.color }} />{p.spot!.label}</span>
                         <b>{duration(choice.minutes[i])}</b>
                         <Icon name="next" />
                         <small>{p.mode === 'car' ? '자동차' : choice.rides[i].join(' → ') || '걷기'}</small>

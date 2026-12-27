@@ -29,7 +29,7 @@ The search runs on the phone. Starting points never leave the device, and the ap
 - **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
 - **Links out:** turn-by-turn guidance in Kakao Map and restaurant reviews in Naver Map.
 - **Offline:** the road and transit networks ship inside the app. Without a network the app draws its own roads instead of the background map.
-- **Accessibility:** large touch targets, screen-reader labels, and no animation when reduced motion is on.
+- **Accessibility:** text contrast of at least 4.5:1, a high-contrast mode (7:1, with a number for each person), large touch targets, screen-reader labels, and no animation when reduced motion is on.
 
 ## How It Works
 

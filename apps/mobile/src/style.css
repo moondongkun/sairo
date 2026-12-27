@@ -8,12 +8,12 @@
   --fill: rgba(120, 120, 128, 0.14);
   --thumb: #ffffff;
   --label: #000000;
-  --second: #63636a;
+  --second: #54545a;
   --line: rgba(60, 60, 67, 0.2);
-  --tint: #0067d6;
+  --tint: #0055b3;
   --button: #0071eb;
   --green: #34c759;
-  --red: #d70015;
+  --red: #b30012;
   --amber: #ff9f0a;
   font: 17px/1.3 -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, 'Noto Sans KR', sans-serif;
   letter-spacing: -0.022em;
@@ -37,6 +37,13 @@
     --green: #30d158;
     --red: #ff6961;
   }
+}
+/* 고대비: 불투명한 바탕, 진한 글자, 눈에 보이는 테두리 */
+.contrast {
+  --sheet: #ffffff; --page: #ffffff; --group: #ffffff; --fill: #ececf0; --second: #333338; --line: #55555c; --tint: #003a80; --button: #00489c; --red: #8c000e; --amber: #a85800; --green: #156b2c; --edge: 1.5px solid #55555c;
+}
+@media (prefers-color-scheme: dark) {
+  .contrast { --sheet: #000000; --page: #000000; --group: #000000; --fill: #26262a; --thumb: #55555c; --second: #e2e2e8; --line: #a0a0a8; --tint: #9ccfff; --button: #00489c; --red: #ffaba6; --amber: #ffb340; --green: #1f8a3c; --edge: 1.5px solid #a0a0a8; }
 }
 @media (prefers-reduced-transparency: reduce) { :root { --sheet: var(--page); } }
 
@@ -118,6 +125,10 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .where { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px 0 16px; text-align: left; }
 .where span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .where i, .field i { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.where i, .start, .times em { font-style: normal; font-weight: 700; color: #000; line-height: 1; }
+.where i, .start { display: grid; place-items: center; }
+.contrast :is(.where i, .times em, .start)::after { content: attr(data-n); }
+.times em { display: none; }
 .empty { color: var(--second); }
 .mode { flex: none; display: flex; align-items: center; gap: 5px; padding: 0 14px 0 8px; font-size: 15px; color: var(--tint); }
 .mode .icon { width: 19px; height: 19px; }
@@ -131,6 +142,7 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .segments input:checked + span { background: var(--thumb); font-weight: 600; }
 .segments input:focus-visible + span { outline: 3px solid var(--tint); }
 .segments small { display: block; font-size: 13px; font-weight: 400; color: var(--second); font-variant-numeric: tabular-nums; }
+.segments input:checked + span small { color: var(--label); }
 .segments.tall span { min-height: 50px; text-align: center; align-content: center; }
 .choice { display: grid; gap: 8px; }
 .choice .note { min-height: 19px; }
@@ -179,6 +191,20 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .message { padding: 0 4px; font-size: 15px; line-height: 1.45; color: var(--red); }
 .message[role='status'] { color: var(--second); }
 .note { padding: 0 4px; font-size: 13px; line-height: 1.45; color: var(--second); }
+
+/* 꺼진 스위치도 바탕과 구분되게 한다. */
+.switch input:not(:checked) { background: #85858c; }
+.contrast :is(.group, .panel, .controls, .menu, .toast, .field, .segments, .find, .round, .chips button, .options button, .secondary, .tiles > *) { border: var(--edge); }
+.contrast :is(.group > li + li, .people li + li, .people + .add) { border-top: var(--edge); }
+.contrast .segments input:checked + span { background: var(--button); color: #fff; }
+.contrast .segments input:checked + span small { color: #fff; }
+.contrast .meter i { background: none; box-shadow: inset 0 0 0 1.5px var(--second); }
+.contrast .meter .on { background: var(--amber); box-shadow: none; }
+.contrast :is(.where i, .times em, .start) { font-size: 13px; }
+.contrast .where i { width: 22px; height: 22px; border: 1.5px solid var(--label); }
+.contrast .times em { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; border: 1.5px solid var(--label); }
+.contrast .start { width: 28px; height: 28px; }
+.contrast .times i, .contrast .example i { height: 10px; border: 1.5px solid var(--label); }
 
 /* 결과 */
 .panel.result, .panel.near, .panel.way { max-height: 56dvh; }

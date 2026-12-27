@@ -35,6 +35,8 @@ const NONE = { type: 'FeatureCollection' as const, features: [] };
 
 const NIGHT = '#0e1626';
 const TILT = 56;
+/** 길게 누른 것으로 보는 시간(ms) */
+const HOLD = 480;
 /** 빛기둥의 굵기와 가장 높은 기둥의 높이(화면 px). 지도를 확대해도 같은 크기로 보인다. */
 const COLUMN = { radius: 7, height: 120 };
 /** 지도를 못 받아도 도로 위의 빛은 그릴 수 있다. */
@@ -159,24 +161,28 @@ export class Scene {
   /** 길게 누르기. 손가락이 움직이거나 하나 더 닿으면 지도를 움직이려는 것으로 본다. */
   private listen(): void {
     const box = this.map.getCanvasContainer();
-    let timer = 0, x = 0, y = 0;
-    const stop = () => clearTimeout(timer);
+    let timer = 0, since = 0, x = 0, y = 0;
+    const stop = () => { clearTimeout(timer); since = 0; };
     const onMarker = (e: Event) => (e.target as Element).closest?.('.maplibregl-marker');
     box.addEventListener('pointerdown', (e) => {
       stop();
       this.held = false;
       if (!e.isPrimary || e.button || onMarker(e)) return;
       [x, y] = [e.clientX, e.clientY];
-      timer = window.setTimeout(() => hold(), 480);
+      since = e.timeStamp;
+      timer = window.setTimeout(() => hold(), HOLD);
     });
     const hold = () => {
+      stop();
       this.held = true;
       navigator.vibrate?.(12);
       const { lng, lat } = this.map.unproject([x, y]);
       this.onHold?.(lng, lat);
     };
     addEventListener('pointermove', (e) => { if (!e.isPrimary || Math.hypot(e.clientX - x, e.clientY - y) > 9) stop(); });
-    for (const type of ['pointerup', 'pointercancel']) addEventListener(type, stop);
+    // 기기가 바빠 타이머가 늦어도, 실제로 누른 시간이 길면 길게 누른 것이다.
+    addEventListener('pointerup', (e) => { if (since && e.timeStamp - since >= HOLD) hold(); else stop(); });
+    addEventListener('pointercancel', stop);
     // 마우스는 오른쪽 단추로도 고른다. 안드로이드에서는 길게 누르는 중에 생기므로 타이머를 대신한다.
     box.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -218,6 +224,19 @@ export class Scene {
       found.set(`${s.label} ${s.lon.toFixed(4)} ${s.lat.toFixed(4)}`, { ...s, meters: center.distanceTo(new LngLat(s.lon, s.lat)) });
     }
     return [...found.values()].sort((a, b) => a.meters - b.meters);
+  }
+
+  /** 고대비에서는 지도 글자와 도로를 밝힌다. 끄면 원래 색으로 돌아간다. */
+  setContrast(on: boolean): void {
+    void this.loaded.then(() => {
+      const { map } = this;
+      for (const layer of map.getStyle().layers) {
+        if (!('source' in layer) || layer.source !== 'openmaptiles' || layer['source-layer'] === 'poi') continue;
+        const water = layer.id.includes('water');
+        if (layer.type === 'symbol') map.setPaintProperty(layer.id, 'text-color', on ? '#ffffff' : '#93a7c4');
+        if (layer.type === 'line' && !water) map.setPaintProperty(layer.id, 'line-color', layer.id.includes('boundary') ? (on ? '#8fa9d0' : '#33496b') : on ? '#4a6088' : '#26344e');
+      }
+    });
   }
 
   setRails(lines: { line: string; hops: [number, number][][] }[]): void {
@@ -330,6 +349,7 @@ export class Scene {
       const element = document.createElement('div');
       element.className = move ? 'start movable' : 'start';
       element.style.background = color;
+      element.dataset.n = String(index + 1);
       element.setAttribute('aria-label', `${spot.label} 출발지${move ? ', 끌어서 옮기기' : ''}`);
       const marker = new Marker({ element, draggable: !!move }).setLngLat([spot.lon, spot.lat]).addTo(this.map);
       if (move) marker.on('dragend', () => { const { lng, lat } = marker.getLngLat(); move(index, lng, lat); });

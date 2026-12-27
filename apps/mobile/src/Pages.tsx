@@ -76,6 +76,10 @@ export function SettingsPage({ settings, change, help }: { settings: Settings; c
       <div className="group">
         <Switch label="지하철 노선" detail="지도 위에 노선을 색으로 그려요." checked={settings.rails} change={(rails) => change({ ...settings, rails })} />
       </div>
+      <h2 className="section">화면</h2>
+      <div className="group">
+        <Switch label="고대비" detail="글자와 지도를 더 또렷하게 하고, 사람마다 번호를 붙여요." checked={settings.contrast} change={(contrast) => change({ ...settings, contrast })} />
+      </div>
       <h2 className="section">내 정보</h2>
       <div className="group">
         <button className="link" disabled={!recent} onClick={() => { clearRecent(); setRecent(0); }}>{recent ? '최근 검색 지우기' : '최근 검색이 없어요'}</button>
