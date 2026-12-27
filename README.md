@@ -22,11 +22,12 @@ The search runs on the phone. Starting points never leave the device, and the ap
 
 - **Two goals:** 공평하게 minimises the longest trip; 빠르게 balances the longest trip and the total.
 - **Per-person travel mode:** 대중교통 (bus, subway and walking) or 자동차, mixed freely in one search.
-- **Places with more to do first:** a place with little to do counts as up to 15 minutes further away for everyone, so a lively area wins over a quiet station nearby. This can be switched off. See [docs/hot-places.md](docs/hot-places.md).
+- **Places with more to do first:** a place with little to do counts as up to 15 minutes further away for everyone, so a lively area wins over a quiet station nearby. It is on by default, explained in the app, and can be switched off in settings. See [docs/hot-places.md](docs/hot-places.md).
 - **3D map:** buildings, and a column of light at each place that is taller where there is more to do.
 - **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests two others at least 1 km apart.
-- **Exact starting points:** drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
-- **Directions:** the lines each person takes, a link to that person's route in Kakao Map, and restaurant reviews near the place in Naver Map.
+- **Exact starting points:** press and hold the map to start from there, drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
+- **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
+- **Links out:** turn-by-turn guidance in Kakao Map and restaurant reviews in Naver Map.
 - **Offline:** the road and transit networks ship inside the app. Without a network the app draws its own roads instead of the background map.
 - **Accessibility:** large touch targets, screen-reader labels, and no animation when reduced motion is on.
 

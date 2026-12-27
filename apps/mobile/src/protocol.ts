@@ -30,9 +30,17 @@ export interface Found {
 }
 export type Problem = { kind: 'no-route' } | { kind: 'off-road' | 'no-stop'; index: number };
 
+/** 두 곳 사이를 한 가지 수단으로 가는 길 */
+export interface Way { minutes: number; meters: number; legs: { kind: 'walk' | 'subway' | 'bus' | 'car'; line: string; from: string; to: string; minutes: number; points: [number, number][] }[] }
+/** 수단마다 가는 길. 갈 수 없으면 null */
+export type Ways = Record<Travel, Way | null>;
+export type Travel = Mode | 'walk';
+export interface WayRequest { id: number; from: Spot; to: Spot }
+
 export type Request = { id: number; spots: (Spot & { mode: Mode })[]; goal: Goal; /** 놀거리가 많은 곳을 앞에 둔다 */ lively: boolean };
 export type Reply =
-  | { type: 'ready'; places: Place[] }
+  | { type: 'ready'; places: Place[]; /** 지하철 노선마다 역과 역을 잇는 선 */ rails: { line: string; hops: [number, number][][] }[] }
+  | { type: 'ways'; id: number; ways: Ways }
   | { type: 'failed'; message: string }
   | { type: 'found'; id: number; found: Found }
   | { type: 'problem'; id: number; problem: Problem };

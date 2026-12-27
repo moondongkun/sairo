@@ -1,42 +1,63 @@
 import type { Goal, Place } from '@sairo/engine';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Found, Mode, Option, Problem, Reply, Request, Spot } from './protocol';
-import { loadSaved, removeSpot, saveSpot } from './saved';
-import { Icon } from './Icon';
-import { Scene, type Padding } from './scene';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Icon, type IconName } from './Icon';
+import { Help, Meter, SettingsPage } from './Pages';
+import { distance, duration, fun, hotNear, kakaoMap, kakaoWay, locate, naverReviews, near, region } from './places';
+import type { Found, Mode, Problem, Reply, Request, Spot, Travel, WayRequest, Ways } from './protocol';
+import { loadSaved, loadSettings, removeSpot, saveSettings, saveSpot } from './saved';
+import { CATEGORY, Scene, type Category, type Padding, type Seen } from './scene';
+import { Search } from './Search';
 
 const COLORS = ['#ff6a5c', '#3fb4ff', '#ffc53d', '#3fdc9f', '#b18bff', '#ff8fd2'];
 const REASON = { best: '추천', lively: '놀거리가 더 많은 곳', next: '다른 선택지' };
-/** 놀거리 점수를 칸 수(1~5)와 말로 바꾼다. */
-const fun = (hot: number) => (hot >= 85 ? { level: 5, text: '놀거리가 아주 많아요' } : hot >= 70 ? { level: 4, text: '놀거리가 많아요' } : hot >= 50 ? { level: 3, text: '놀거리가 어느 정도 있어요' } : hot >= 30 ? { level: 2, text: '놀거리가 적은 편이에요' } : { level: 1, text: '놀거리가 거의 없어요' });
-type View = 'edit' | 'search' | 'pick' | 'playing' | 'result';
-interface Person { color: string; spot: Spot | null; mode: Mode }
-const MODE = { transit: '대중교통', car: '자동차' };
-
-const duration = (minutes: number) => {
-  const m = Math.max(1, Math.round(minutes));
-  return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`;
+const MODE: Record<Travel, string> = { transit: '대중교통', car: '자동차', walk: '걷기' };
+const GOALS: Record<Goal, { label: string; text: string }> = {
+  fair: { label: '공평하게', text: '가장 오래 걸리는 사람의 시간을 줄여요.' },
+  quick: { label: '빠르게', text: '모두의 이동시간을 합쳐서 줄여요. 한 사람은 더 걸릴 수 있어요.' },
 };
+type View = 'edit' | 'search' | 'pick' | 'playing' | 'result' | 'place' | 'way' | 'near' | 'measure' | 'settings' | 'help';
+/** 지도 위에 검색창과 단추를 띄우는 화면 */
+const OPEN: View[] = ['edit', 'result', 'place', 'way', 'near'];
+/** 검색하거나 지도에서 고른 곳을 어디에 쓸지 */
+type Aim = 'start' | 'from' | 'to' | 'look';
+interface Person { color: string; spot: Spot | null; mode: Mode }
+interface Route { from: Spot | null; to: Spot | null; color: string }
+const phone = () => innerWidth < 800;
 
 export function App() {
   const [view, setView] = useState<View>('edit');
   const [people, setPeople] = useState<Person[]>(COLORS.slice(0, 2).map((color) => ({ color, spot: null, mode: 'transit' })));
   const [active, setActive] = useState(0);
+  const [aim, setAim] = useState<Aim>('start');
   const [goal, setGoal] = useState<Goal>('fair');
-  const [lively, setLively] = useState(true);
+  const [settings, setSettings] = useState(loadSettings);
   const [three, setThree] = useState(false);
   const [close, setClose] = useState(false);
   const [low, setLow] = useState(false);
+  const [tools, setTools] = useState(false);
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [broken, setBroken] = useState(false);
   const [found, setFound] = useState<Found | null>(null);
   const [option, setOption] = useState(0);
   const [minutes, setMinutes] = useState(0);
   const [message, setMessage] = useState('');
+  const [toast, setToast] = useState('');
+  const [saved, setSaved] = useState(loadSaved);
+  const [place, setPlace] = useState<Seen & { zoom?: number } | null>(null);
+  const [route, setRoute] = useState<Route>({ from: null, to: null, color: COLORS[1] });
+  const [travel, setTravel] = useState<Travel>('transit');
+  const [ways, setWays] = useState<Ways | null>(null);
+  const [category, setCategory] = useState<Category | null>(null);
+  const [shops, setShops] = useState<(Seen & { meters: number })[]>([]);
+  const [ruler, setRuler] = useState<[number, number][]>([]);
   const mapBox = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
-  const scene = useRef<Scene | null>(null), worker = useRef<Worker | null>(null), request = useRef(0);
+  const scene = useRef<Scene | null>(null), worker = useRef<Worker | null>(null), request = useRef(0), wayRequest = useRef(0);
   const [scened, setScened] = useState(false);
   const colors = people.map((p) => p.color);
+  /** 뒤로 가면 돌아갈 화면들. home이면 한 번에 첫 화면까지 간다. */
+  const stack = useRef<{ view: View; low: boolean }[]>([]), home = useRef(false);
+  /** 출발지가 모두 보이게 지도를 다시 맞출지. 사람이 지도를 움직인 뒤에는 그대로 둔다. */
+  const refit = useRef(false);
 
   useEffect(() => {
     let gone = false;
@@ -46,14 +67,23 @@ export function App() {
     });
     const w = (worker.current = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' }));
     w.addEventListener('message', ({ data }: MessageEvent<Reply>) => {
-      if (data.type === 'ready') setPlaces(data.places);
+      if (data.type === 'ready') { setPlaces(data.places); rails.current = data.rails; }
       if (data.type === 'failed') setBroken(true);
+      if (data.type === 'ways' && data.id === wayRequest.current) setWays(data.ways);
     });
-    // 안드로이드 뒤로 가기는 앱을 끄지 않고 첫 화면으로 간다.
+    // 안드로이드 뒤로 가기는 앱을 끄지 않고 앞 화면으로 간다.
     const back = () => {
-      request.current++;
-      scene.current?.clearResult();
-      setView('edit');
+      const to = (!home.current && stack.current.pop()) || { view: 'edit' as View, low: false };
+      if (home.current) stack.current = [];
+      home.current = false;
+      if (to.view === 'edit') {
+        request.current++;
+        scene.current?.clearResult();
+      }
+      if (to.view === 'edit' || to.view === 'result') setCategory(null);
+      setTools(false);
+      setLow(to.low);
+      setView(to.view);
     };
     addEventListener('popstate', back);
     return () => {
@@ -63,27 +93,52 @@ export function App() {
       removeEventListener('popstate', back);
     };
   }, []);
+  const rails = useRef<Extract<Reply, { type: 'ready' }>['rails']>([]);
 
   const open = (next: View) => {
+    stack.current.push({ view, low });
     history.pushState(null, '');
     setMessage('');
+    setTools(false);
     setLow(false);
     setClose(false);
     setView(next);
   };
-  const padding = (): Padding => {
-    const wide = innerWidth >= 800;
-    return { top: 90, right: 60, left: wide ? 440 : 50, bottom: wide ? 60 : Math.min(innerHeight * 0.74, (panel.current?.offsetHeight || 340) + 40) };
+  const goHome = () => {
+    refit.current = true;
+    if (!stack.current.length) return;
+    home.current = true;
+    history.go(-stack.current.length);
   };
+  const padding = (): Padding => {
+    if (!phone()) return { top: 140, right: 80, left: 440, bottom: 60 };
+    const top = view === 'edit' ? 100 : 130;
+    return { top, right: 60, left: 50, bottom: Math.min(innerHeight - top - 70, (panel.current?.offsetHeight || 340) + 40) };
+  };
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(''), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const search = (next: Aim) => { setAim(next); open('search'); };
   const choose = (spot: Spot) => {
-    setPeople(people.map((p, i) => (i === active ? { ...p, spot } : p)));
+    if (aim === 'look') {
+      setPlace({ ...spot, kind: '', zoom: 15.5 });
+      setView('place');
+      return;
+    }
+    if (aim === 'start') {
+      setPeople(people.map((p, i) => (i === active ? { ...p, spot } : p)));
+      refit.current = true;
+    } else setRoute({ ...route, [aim]: spot });
     history.back();
   };
 
   /** 지도에서 고를 때는 정확히 맞출 수 있게 크게 확대한다. */
   const pick = () => {
-    const map = scene.current!.map, spot = people[active].spot, center = spot ? { lng: spot.lon, lat: spot.lat } : map.getCenter();
-    map.jumpTo({ center, zoom: Math.max(map.getZoom(), 16.5) });
+    const map = scene.current!.map, spot = aim === 'start' ? people[active].spot : null, center = spot ? { lng: spot.lon, lat: spot.lat } : map.getCenter();
+    map.jumpTo({ center, zoom: Math.max(map.getZoom(), 16.5), padding: { top: 0, bottom: 0, left: 0, right: 0 } });
     setName('');
     setView('pick');
   };
@@ -91,7 +146,7 @@ export function App() {
   const pickHere = () => {
     const c = scene.current!.map.getCenter(), label = name.trim();
     const spot = { lon: c.lng, lat: c.lat, label: label || near(places!, c.lng, c.lat) };
-    if (label) saveSpot(spot);
+    if (label) setSaved(saveSpot(spot));
     choose(spot);
   };
 
@@ -100,7 +155,7 @@ export function App() {
     open('playing');
     setMinutes(0);
     const listen = ({ data }: MessageEvent<Reply>) => {
-      if (!('id' in data) || data.id !== id) return;
+      if ((data.type !== 'found' && data.type !== 'problem') || data.id !== id) return;
       w.removeEventListener('message', listen);
       if (id !== request.current) return;
       if (data.type === 'problem') {
@@ -110,97 +165,258 @@ export function App() {
       }
       setFound(data.found);
       setOption(0);
-      const left = innerWidth >= 800 ? 120 : 50;
+      const left = phone() ? 50 : 120;
       // 만나는 곳도 화면 안에 있어야 빛이 만나는 순간이 보인다.
       const best = data.found.options[0];
       scene.current?.fit([...people.map((p): [number, number] => [p.spot!.lon, p.spot!.lat]), [best.lon, best.lat]], { top: 110, bottom: 190, left, right: left });
       void scene.current?.play(data.found, colors, (m) => id === request.current && setMinutes(m)).then(() => id === request.current && setView('result'));
     };
     w.addEventListener('message', listen);
-    w.postMessage({ id, goal, lively, spots: people.map((p) => ({ ...p.spot!, mode: p.mode })) } satisfies Request);
+    refit.current = true;
+    w.postMessage({ id, goal, lively: settings.lively, spots: people.map((p) => ({ ...p.spot!, mode: p.mode })) } satisfies Request);
   };
-  useEffect(() => { if (scened && places) scene.current?.setVenues(places); }, [scened, places]);
+  useEffect(() => {
+    if (!scened || !places) return;
+    scene.current?.setVenues(places);
+    scene.current?.setRails(rails.current);
+  }, [scened, places]);
+  useEffect(() => { if (scened) scene.current?.showRails(settings.rails); }, [scened, settings.rails]);
+  useEffect(() => { if (scened) scene.current?.setSaved(saved); }, [scened, saved]);
+  useEffect(() => { if (scened) scene.current?.setRuler(view === 'measure' ? ruler : []); }, [scened, view, ruler]);
+  const change = (next: typeof settings) => { saveSettings(next); setSettings(next); };
   const tilt = () => {
     void scene.current?.tilt(!three);
     // 폰에서는 시트를 접어 3D 지도를 볼 자리를 낸다.
-    if (view === 'result' && innerWidth < 800) setLow(!three);
+    if (view === 'result' && phone()) setLow(!three);
     setThree(!three);
   };
-  // 입력 화면에서는 출발지 점을 끌어 옮길 수 있다.
-  const moved = useRef(false);
-  useEffect(() => scene.current?.setStarts(people, view === 'edit' && places ? (index, lon, lat) => {
-    moved.current = true;
-    setPeople((now) => now.map((p, i) => (i === index ? { ...p, spot: { lon, lat, label: near(places, lon, lat) } } : p)));
-  } : undefined), [people, view, places]);
-  // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다. 점을 끌어 옮긴 뒤에는 지도를 그대로 둔다.
+
+  const showPlace = (seen: Seen & { zoom?: number }) => {
+    setPlace(seen);
+    if (view !== 'place') open('place');
+  };
+  // 지도에 등록한 함수가 언제나 지금 화면의 상태를 보게 한다.
   useEffect(() => {
-    if (moved.current) { moved.current = false; return; }
-    if (view === 'edit') scene.current?.fit(people.flatMap((p) => (p.spot ? [[p.spot.lon, p.spot.lat] as [number, number]] : [])), padding());
+    const s = scene.current;
+    if (!s || !places) return;
+    const measure = (lon: number, lat: number) => setRuler([...ruler, [lon, lat]]);
+    s.onHold = (lon, lat) => {
+      if (view === 'measure') measure(lon, lat);
+      else if (view === 'pick') s.map.easeTo({ center: [lon, lat] });
+      else if (OPEN.includes(view)) showPlace({ label: near(places, lon, lat), lon, lat, kind: '고른 위치' });
+    };
+    s.onTap = (lon, lat, seen) => {
+      if (view === 'measure') measure(lon, lat);
+      else if (!OPEN.includes(view)) return;
+      else if (tools) setTools(false);
+      else if (seen) showPlace(seen);
+      else if (phone() && (view === 'edit' || view === 'result' || view === 'near')) setLow(true);
+    };
+    s.onRest = view === 'near' && category ? () => setShops(s.shops(category)) : undefined;
+  });
+
+  // 입력 화면에서는 출발지 점을 끌어 옮길 수 있다.
+  useEffect(() => scene.current?.setStarts(people, view === 'edit' && places ? (index, lon, lat) => {
+    setPeople((now) => now.map((p, i) => (i === index ? { ...p, spot: { lon, lat, label: near(places, lon, lat) } } : p)));
+  } : undefined), [people, view, places, scened]);
+  // 패널 높이가 정해진 뒤에 맞춰야 출발지가 가려지지 않는다.
+  useEffect(() => {
+    if (view !== 'edit' || !refit.current) return;
+    refit.current = false;
+    scene.current?.fit(people.flatMap((p) => (p.spot ? [[p.spot.lon, p.spot.lat] as [number, number]] : [])), padding());
   }, [view, people]);
   useEffect(() => {
     if (view === 'result' && found) scene.current?.showOption(found.options[option], colors, padding(), close);
   }, [view, option, found, three, close, low]);
+  useEffect(() => {
+    if (view !== 'place' || !place) return scene.current?.setPin(null);
+    scene.current?.setPin(place);
+    scene.current?.look(place, padding(), place.zoom);
+  }, [view, place]);
 
-  const choice = found?.options[option];
+  const startWay = (to: Spot, person?: Person) => {
+    const from = person ?? people.find((p) => p.spot);
+    setRoute({ from: from?.spot ?? null, to, color: from?.color ?? COLORS[1] });
+    setTravel(from?.mode ?? 'transit');
+    open('way');
+  };
+  useEffect(() => {
+    setWays(null);
+    if (!route.from || !route.to) return;
+    worker.current?.postMessage({ id: ++wayRequest.current, from: route.from, to: route.to } satisfies WayRequest);
+  }, [route]);
+  const way = ways?.[travel];
+  useEffect(() => {
+    if (view !== 'way') return;
+    if (way) scene.current?.showWay(way, route.color, padding());
+    else scene.current?.hideResult();
+  }, [view, way, low]);
+
+  const showNear = (next: Category) => {
+    if (view === 'near' && next === category) return history.back();
+    setCategory(next);
+    setShops([]);
+    if (view === 'near') return;
+    const at = view === 'result' && found ? found.options[option] : view === 'place' ? place : null;
+    open('near');
+    const c = scene.current!.map.getCenter();
+    nearAt.current = at ?? { lon: c.lng, lat: c.lat };
+  };
+  const nearAt = useRef<{ lon: number; lat: number } | null>(null);
+  useEffect(() => { if (scened) scene.current?.showCategory(category); }, [scened, category]);
+  useEffect(() => {
+    if (view !== 'near') return;
+    if (nearAt.current) scene.current?.look(nearAt.current, padding(), 15.6);
+    nearAt.current = null;
+  }, [view]);
+
+  const startHere = (spot: Spot) => {
+    const empty = people.findIndex((p) => !p.spot), full = empty < 0 && people.length === COLORS.length;
+    const index = empty >= 0 ? empty : full ? active : people.length;
+    const { label, lon, lat } = spot, next = { label, lon, lat };
+    setPeople(index === people.length ? [...people, { color: COLORS.find((c) => !colors.includes(c))!, spot: next, mode: 'transit' }] : people.map((p, i) => (i === index ? { ...p, spot: next } : p)));
+    setToast(`${label}에서 출발하는 것으로 넣었어요`);
+    goHome();
+  };
+  const toggleSaved = (spot: Spot) => {
+    const same = saved.find((s) => sameSpot(s, spot));
+    if (same) { setSaved(removeSpot(same.label)); setToast('저장한 장소에서 뺐어요'); return; }
+    // 체인점처럼 이름이 같은 다른 곳을 덮어쓰지 않는다.
+    let label = spot.label;
+    for (let n = 2; saved.some((s) => s.label === label); n++) label = `${spot.label} ${n}`;
+    setSaved(saveSpot({ label, lon: spot.lon, lat: spot.lat }));
+    setToast('저장했어요');
+  };
+  const share = async (title: string, spot: Spot) => {
+    const url = kakaoMap(spot);
+    try {
+      if (navigator.share) return await navigator.share({ title, text: title, url });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(`${title}\n${url}`);
+      setToast('링크를 복사했어요');
+    } catch {
+      setToast('링크를 복사하지 못했어요');
+    }
+  };
+  const goToMe = () => {
+    setToast('현재 위치를 찾는 중이에요');
+    locate((lon, lat) => {
+      setToast('');
+      scene.current?.setMe(lon, lat);
+      scene.current?.look({ lon, lat }, padding(), 15);
+    }, setToast);
+  };
+
+  const sheet = useSheet(panel, low, setLow, view);
+  const choice = found?.options[option], choiceSpot = choice && { label: choice.name, lon: choice.lon, lat: choice.lat };
+  const ready = !!places && people.every((p) => p.spot);
+  const review = (spot: Spot, kind: string) => naverReviews(kind === '고른 위치' || !kind || kind === '지하철역' ? `${spot.label.replace(/ 근처$/, '')} 맛집` : `${region(places!, { x: spot.lon, y: spot.lat })} ${spot.label}`.trim());
+  const chips = OPEN.includes(view) && !(view === 'edit' && !low && phone());
+  const around = place && places ? hotNear(places, place.lon, place.lat) : null;
+  const grip = (title: string, detail?: ReactNode, closable = false) => (
+    <div className="grip" {...sheet}>
+      <button className="grabber" aria-label={low ? '펼치기' : '접기'} aria-expanded={!low} onClick={() => setLow(!low)} />
+      <header>
+        <div><h1>{title}</h1>{detail}</div>
+        {closable && <button className="round" aria-label="닫기" onClick={() => history.back()}><Icon name="close" /></button>}
+      </header>
+    </div>
+  );
+
   return (
     <>
-      <div ref={mapBox} className="map" />
+      <div className={`stage${chips ? ' chipped' : ''}${OPEN.includes(view) ? '' : ' bare'}`}><div ref={mapBox} className="map" /></div>
       {view === 'playing' && (
         <div className="clock">
           <strong>{duration(minutes)}</strong>
           <span>동시에 출발했을 때</span>
         </div>
       )}
-      {(view === 'edit' || view === 'result') && scened && (
-        <div className="controls">
-          <button aria-pressed={three} aria-label="3D 지도" onClick={tilt}>{three ? '2D' : '3D'}</button>
-          {view === 'result' && (
-            <button aria-pressed={close} aria-label="장소 가까이 보기" onClick={() => setClose(!close)}><Icon name={close ? 'route' : 'zoom'} /></button>
+      {OPEN.includes(view) && scened && (
+        <>
+          <div className="top">
+            <div className="bar">
+              <button className="find" disabled={!places} onClick={() => search('look')}><Icon name="search" />장소 검색</button>
+              <button className="round" aria-label="설정" onClick={() => open('settings')}><Icon name="settings" /></button>
+            </div>
+            {chips && (
+              <div className="chips" role="group" aria-label="주변 보기">
+                {(Object.keys(CATEGORY) as Category[]).map((c) => (
+                  <button key={c} aria-pressed={category === c} onClick={() => showNear(c)}><i style={{ background: CATEGORY[c].color }} />{CATEGORY[c].label}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="controls">
+            <button aria-pressed={three} aria-label="3D 지도" onClick={tilt}>{three ? '2D' : '3D'}</button>
+            <button aria-label="현재 위치로 이동" onClick={goToMe}><Icon name="locate" /></button>
+            <button aria-expanded={tools} aria-label="지도 도구" onClick={() => setTools(!tools)}><Icon name="layers" /></button>
+            {view === 'result' && (
+              <button aria-pressed={close} aria-label="장소 가까이 보기" onClick={() => setClose(!close)}><Icon name={close ? 'route' : 'zoom'} /></button>
+            )}
+          </div>
+          {tools && (
+            <div className="menu">
+              <button aria-pressed={settings.rails} onClick={() => { change({ ...settings, rails: !settings.rails }); setTools(false); }}><Icon name="transit" />지하철 노선{settings.rails && <Icon name="check" />}</button>
+              <button onClick={() => { setRuler([]); open('measure'); }}><Icon name="ruler" />거리 재기</button>
+            </div>
           )}
-        </div>
+        </>
       )}
-      {view === 'pick' && <div className="aim" style={{ background: people[active].color }} />}
-      {view === 'search' && places && <Search places={places} color={people[active].color} choose={choose} pick={pick} />}
+      {view === 'pick' && <div className="aim" style={{ background: aim === 'start' ? people[active].color : route.color }} />}
+      {toast && <p className="toast" role="status">{toast}</p>}
 
-      <main ref={panel} className={`panel ${view}`} hidden={view === 'search' || view === 'playing'}>
+      <main ref={panel} className={`panel ${view}${low ? ' low' : ''}`} hidden={['search', 'playing', 'settings', 'help'].includes(view)}>
         {view === 'edit' && (
           <>
-            <h1>어디서 출발하나요?</h1>
-            <div className="group">
-              <ul className="people">
-                {people.map((p, i) => (
-                  <li key={p.color}>
-                    <button className="where" disabled={!places} onClick={() => { setActive(i); open('search'); }}>
-                      <i style={{ background: p.color }} />
-                      <span className={p.spot ? '' : 'empty'}>{p.spot?.label ?? '출발지 입력'}</span>
-                    </button>
-                    <button className="mode" aria-label={`이동수단 ${MODE[p.mode]}, 눌러서 바꾸기`} onClick={() => setPeople(people.map((q, j) => (j === i ? { ...q, mode: q.mode === 'car' ? 'transit' : 'car' } : q)))}><Icon name={p.mode} />{MODE[p.mode]}</button>
-                    {people.length > 2 && (
-                      <button className="remove" aria-label={`${p.spot?.label ?? '빈 출발지'} 빼기`} onClick={() => setPeople(people.filter((_, j) => j !== i))}><Icon name="minus" /></button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {people.length < COLORS.length && (
-                <button className="add" onClick={() => setPeople([...people, { color: COLORS.find((c) => !colors.includes(c))!, spot: null, mode: 'transit' }])}><Icon name="plus" />사람 추가</button>
-              )}
-            </div>
-            {people.some((p) => p.spot) && <p className="note">지도에서 점을 끌어 출발지를 옮길 수 있어요.</p>}
-            <fieldset className="goal">
-              <legend>찾는 기준</legend>
-              {([['fair', '공평하게'], ['quick', '빠르게']] as const).map(([value, label]) => (
-                <label key={value}>
-                  <input type="radio" name="goal" checked={goal === value} onChange={() => setGoal(value)} />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </fieldset>
-            <label className="group switch">
-              <span>놀거리 많은 곳 먼저<small>조금 더 걸려도 괜찮을 때 켜 두세요.</small></span>
-              <input type="checkbox" role="switch" aria-label="놀거리 많은 곳 먼저" checked={lively} onChange={() => setLively(!lively)} />
-            </label>
+            {grip('어디서 출발하나요?', low && <p>{people.filter((p) => p.spot).map((p) => p.spot!.label).join(', ') || '지도를 길게 눌러 출발지를 고를 수 있어요'}</p>)}
+            {!low && (
+              <>
+                <div className="group">
+                  <ul className="people">
+                    {people.map((p, i) => (
+                      <li key={p.color}>
+                        <button className="where" disabled={!places} onClick={() => { setActive(i); search('start'); }}>
+                          <i style={{ background: p.color }} />
+                          <span className={p.spot ? '' : 'empty'}>{p.spot?.label ?? '출발지 입력'}</span>
+                        </button>
+                        <button className="mode" aria-label={`이동수단 ${MODE[p.mode]}, 눌러서 바꾸기`} onClick={() => setPeople(people.map((q, j) => (j === i ? { ...q, mode: q.mode === 'car' ? 'transit' : 'car' } : q)))}><Icon name={p.mode} />{MODE[p.mode]}</button>
+                        {people.length > 2 && (
+                          <button className="remove" aria-label={`${p.spot?.label ?? '빈 출발지'} 빼기`} onClick={() => setPeople(people.filter((_, j) => j !== i))}><Icon name="minus" /></button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {people.length < COLORS.length && (
+                    <button className="add" onClick={() => setPeople([...people, { color: COLORS.find((c) => !colors.includes(c))!, spot: null, mode: 'transit' }])}><Icon name="plus" />사람 추가</button>
+                  )}
+                </div>
+                <div className="choice">
+                  <fieldset className="segments">
+                    <legend>찾는 기준</legend>
+                    {(Object.keys(GOALS) as Goal[]).map((value) => (
+                      <label key={value}>
+                        <input type="radio" name="goal" checked={goal === value} onChange={() => setGoal(value)} aria-describedby="goal-text" />
+                        <span>{GOALS[value].label}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <p className="note" id="goal-text">{GOALS[goal].text}</p>
+                </div>
+                <button className="why" onClick={() => open('help')}>
+                  <Meter hot={settings.lively ? 100 : 0} />
+                  {settings.lively
+                    ? <span>놀거리 많은 곳을 먼저 추천해요<small>놀거리는 밥집, 카페, 술집, 옷 가게예요</small></span>
+                    : <span>이동시간만 보고 추천해요<small>설정에서 놀거리 추천을 껐어요</small></span>}
+                  <Icon name="info" />
+                </button>
+              </>
+            )}
             {(message || broken) && <p className="message" role="alert">{broken ? '도로 데이터를 읽지 못했어요. 앱을 다시 열어 주세요.' : message}</p>}
-            <button className="primary" disabled={!places || people.some((p) => !p.spot)} onClick={find}>{places || broken ? '중간지점 찾기' : '전국 도로 불러오는 중'}</button>
+            {(!low || ready) && <button className="primary" disabled={!ready} onClick={find}>{places || broken ? '중간지점 찾기' : '전국 도로 불러오는 중'}</button>}
           </>
         )}
         {view === 'pick' && (
@@ -209,22 +425,96 @@ export function App() {
             <label className="field">
               <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} placeholder="이름을 붙이면 저장돼요 (예: 우리 집)" aria-label="이 위치를 저장할 이름" enterKeyHint="done" />
             </label>
-            <button className="primary" onClick={pickHere}>{name.trim() ? '저장하고 여기서 출발' : '여기서 출발'}</button>
+            <button className="primary" onClick={pickHere}>{aim === 'start' ? (name.trim() ? '저장하고 여기서 출발' : '여기서 출발') : name.trim() ? '저장하고 이 위치 쓰기' : '이 위치 쓰기'}</button>
           </>
         )}
-        {view === 'result' && found && choice && (
+        {view === 'place' && place && places && (
           <>
-            <button className="grabber" aria-label={low ? '결과 펼치기' : '결과 접기'} aria-expanded={!low} onClick={() => setLow(!low)} />
-            <header className="chosen">
-              <h1>{choice.name}</h1>
-              <p>가장 오래 걸리는 사람이 {duration(Math.max(...choice.minutes))}</p>
-              {choice.hot !== undefined && (
-                <p className="fun">
-                  <span className="meter" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= fun(choice.hot!).level ? 'on' : ''} />)}</span>
-                  {fun(choice.hot).text}
-                </p>
-              )}
+            {grip(place.label, <p>{[place.kind, region(places, { x: place.lon, y: place.lat, name: place.label })].filter(Boolean).join(', ')}</p>, true)}
+            {!low && (
+              <>
+                {around && <button className="why" onClick={() => open('help')}><Meter hot={around.hot!} /><span>{fun(around.hot!).text}<small>{around.name} 주변 기준</small></span><Icon name="info" /></button>}
+                <button className="primary" onClick={() => startHere(place)}>여기서 출발</button>
+                <div className="tiles">
+                  <Tile icon="route" label="길찾기" act={() => startWay(place)} />
+                  <Tile icon="star" label={saved.some((s) => sameSpot(s, place)) ? '저장됨' : '저장'} on={saved.some((s) => sameSpot(s, place))} act={() => toggleSaved(place)} />
+                  <Tile icon="share" label="공유" act={() => void share(place.label, place)} />
+                  {settings.reviews && <Tile icon="review" label="리뷰" name="네이버 리뷰" href={review(place, place.kind)} />}
+                  <Tile icon="map" label="카카오맵" href={kakaoMap(place)} />
+                </div>
+              </>
+            )}
+          </>
+        )}
+        {view === 'way' && (
+          <>
+            {grip('길찾기', low && way ? <p>{MODE[travel]} {duration(way.minutes)}</p> : undefined, true)}
+            {!low && (
+              <>
+                <div className="group ends">
+                  <div>
+                    <button onClick={() => search('from')}><small>출발</small><span className={route.from ? '' : 'empty'}>{route.from?.label ?? '출발지 입력'}</span></button>
+                    <button onClick={() => search('to')}><small>도착</small><span className={route.to ? '' : 'empty'}>{route.to?.label ?? '도착지 입력'}</span></button>
+                  </div>
+                  <button className="swap" aria-label="출발과 도착 바꾸기" onClick={() => setRoute({ ...route, from: route.to, to: route.from })}><Icon name="swap" /></button>
+                </div>
+                <fieldset className="segments tall">
+                  <legend>이동수단</legend>
+                  {(['transit', 'car', 'walk'] as const).map((m) => (
+                    <label key={m}>
+                      <input type="radio" name="travel" checked={travel === m} onChange={() => setTravel(m)} />
+                      <span>{MODE[m]}<small>{ways ? (ways[m] ? duration(ways[m].minutes) : '길 없음') : route.from && route.to ? '찾는 중' : '-'}</small></span>
+                    </label>
+                  ))}
+                </fieldset>
+                {way && travel === 'transit' && (
+                  <ol className="group steps">
+                    {way.legs.map((l, i) => (
+                      <li key={i}><Icon name={l.kind === 'walk' ? 'walk' : 'transit'} /><span>{l.kind === 'walk' ? `${l.to}까지 걷기` : `${l.line}${l.kind === 'bus' ? '번' : ''} 타고 ${l.to}`}{l.kind !== 'walk' && <small>{l.from}에서 타요</small>}</span><b>{duration(l.minutes)}</b></li>
+                    ))}
+                  </ol>
+                )}
+                {way && travel !== 'transit' && <p className="note">{distance(way.meters)}예요. {travel === 'car' ? '평일 낮 평균으로 추정한 시간이에요.' : '큰길을 따라 걷는 길이라 골목보다 돌아갈 수 있어요.'}</p>}
+                {ways && !way && <p className="message">{travel === 'walk' ? '걸어가기에는 너무 멀거나 이어진 길이 없어요.' : travel === 'transit' ? '버스와 지하철로 갈 수 없어요. 자동차로 확인해 주세요.' : '도로로 이어지지 않는 곳이에요.'}</p>}
+                {route.from && route.to && <a className="secondary" target="_blank" rel="noreferrer" href={kakaoWay(travel, route.from, route.to)}>카카오맵에서 안내 시작</a>}
+              </>
+            )}
+          </>
+        )}
+        {view === 'near' && category && (
+          <>
+            {grip(`주변 ${CATEGORY[category].label}`, <p>{shops.length ? `이 화면에 ${shops.length}곳` : '이 화면에는 없어요'}</p>, true)}
+            {!low && (shops.length > 0 ? (
+              <ul className="group shops">
+                {shops.slice(0, 40).map((s) => (
+                  <li key={`${s.label}${s.lon}${s.lat}`}><button onClick={() => showPlace(s)}><span>{s.label}</span><small>{distance(s.meters)}</small></button></li>
+                ))}
+              </ul>
+            ) : <p className="note">지도를 옮기거나 확대해 보세요. OpenStreetMap에 등록된 가게만 보여요.</p>)}
+          </>
+        )}
+        {view === 'measure' && (
+          <>
+            <header>
+              <div><h1>{ruler.length > 1 ? distance(length(ruler)) : '거리 재기'}</h1><p role="status">{ruler.length > 1 ? '직선으로 이은 거리예요' : ruler.length ? '다음 지점을 눌러 주세요' : '지도에서 시작할 지점을 눌러 주세요'}</p></div>
+              <button className="round" aria-label="닫기" onClick={() => history.back()}><Icon name="close" /></button>
             </header>
+            {ruler.length > 0 && (
+              <div className="row">
+                <button className="secondary" onClick={() => setRuler(ruler.slice(0, -1))}><Icon name="undo" />하나 지우기</button>
+                <button className="secondary" onClick={() => setRuler([])}>모두 지우기</button>
+              </div>
+            )}
+          </>
+        )}
+        {view === 'result' && found && choice && choiceSpot && (
+          <>
+            {grip(choice.name, (
+              <>
+                <p>가장 오래 걸리는 사람이 {duration(Math.max(...choice.minutes))}</p>
+                {choice.hot !== undefined && <p className="fun"><Meter hot={choice.hot} />{fun(choice.hot).text}</p>}
+              </>
+            ))}
             {!low && (
               <>
                 <div className="options" role="group" aria-label="추천 장소">
@@ -238,107 +528,94 @@ export function App() {
                 <ul className="times group">
                   {people.map((p, i) => (
                     <li key={p.color}>
-                      <a href={route(p, choice)} target="_blank" rel="noreferrer" aria-label={`${p.spot!.label}에서 가는 길을 카카오맵에서 보기`}>
+                      <button aria-label={`${p.spot!.label}에서 가는 길 보기, ${duration(choice.minutes[i])}`} onClick={() => startWay(choiceSpot, p)}>
                         <span>{p.spot!.label}</span>
+                        <b>{duration(choice.minutes[i])}</b>
+                        <Icon name="next" />
                         <small>{p.mode === 'car' ? '자동차' : choice.rides[i].join(' → ') || '걷기'}</small>
-                      </a>
-                      <b>{duration(choice.minutes[i])}</b>
-                      <i style={{ background: p.color, width: `${Math.max(2, (choice.minutes[i] / Math.max(...choice.minutes)) * 100)}%` }} />
+                        <i style={{ background: p.color, width: `${Math.max(2, (choice.minutes[i] / Math.max(...choice.minutes)) * 100)}%` }} />
+                      </button>
                     </li>
                   ))}
                 </ul>
-                <div className="row">
-                  <a className="primary" target="_blank" rel="noreferrer" href={`https://map.naver.com/p/search/${encodeURIComponent(`${choice.name} 맛집`)}`}>네이버 맛집 리뷰</a>
-                  <a className="secondary" target="_blank" rel="noreferrer" href={`https://map.kakao.com/link/map/${point(choice.name, choice)}`}>카카오맵</a>
+                {settings.reviews && <a className="primary" target="_blank" rel="noreferrer" href={review(choiceSpot, '')}>네이버 맛집 리뷰</a>}
+                <div className="tiles">
+                  <Tile icon="nearby" label="주변" name="주변 음식점 보기" act={() => showNear('food')} />
+                  <Tile icon="star" label={saved.some((s) => sameSpot(s, choiceSpot)) ? '저장됨' : '저장'} on={saved.some((s) => sameSpot(s, choiceSpot))} act={() => toggleSaved(choiceSpot)} />
+                  <Tile icon="share" label="공유" act={() => void share(`${choice.name}에서 만나요`, choiceSpot)} />
+                  <Tile icon="map" label="카카오맵" href={kakaoMap(choiceSpot)} />
                 </div>
-                <button className="plain" onClick={() => history.back()}>출발지 바꾸기</button>
-                <p className="note">시간은 평일 낮 평균으로 추정했어요. 놀거리는 서울은 저녁과 주말의 카드 결제, 다른 지역은 지도에 등록된 음식점 수로 추정해서 덜 정확해요.</p>
+                <button className="plain" onClick={goHome}>출발지 바꾸기</button>
+                <button className="plain small" onClick={() => open('help')}>추천 기준 알아보기</button>
               </>
             )}
           </>
         )}
       </main>
+      {view === 'search' && places && <Search key={aim} places={places} color={aim === 'start' ? people[active].color : undefined} label={{ start: '출발지', from: '출발지', to: '도착지', look: '장소' }[aim]} choose={choose} pick={aim === 'look' ? undefined : pick} />}
+      {view === 'settings' && <SettingsPage settings={settings} change={change} help={() => open('help')} />}
+      {view === 'help' && <Help />}
     </>
   );
 }
 
-function Search({ places, color, choose, pick }: { places: Place[]; color: string; choose: (s: Spot) => void; pick: () => void }) {
-  const [text, setText] = useState('');
-  const [status, setStatus] = useState('');
-  const [saved, setSaved] = useState(loadSaved);
-  const q = text.replace(/\s/g, '');
-  const mine = saved.filter((s) => s.label.replace(/\s/g, '').includes(q));
-  const results = useMemo(() => {
-    const q = text.replace(/\s/g, '');
-    if (!q) return [];
-    const score = (p: Place) => {
-      const name = p.name.replace(/\s/g, ''), i = name.indexOf(q);
-      if (i < 0) return -Infinity;
-      return (i === 0 ? 1000 : 0) + (name === q || name === `${q}역` ? 1000 : 0) + (p.kind === 'station' ? 300 : 0) + Math.min(p.food, 300) - name.length * 5;
-    };
-    return places.map((p) => ({ p, s: score(p) })).filter((x) => x.s > -Infinity).sort((a, b) => b.s - a.s).slice(0, 30).map((x) => ({ ...x.p, region: region(places, x.p) }));
-  }, [text, places]);
-  const here = () => {
-    setStatus('현재 위치를 찾는 중이에요.');
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => choose({ lon: coords.longitude, lat: coords.latitude, label: near(places, coords.longitude, coords.latitude) }),
-      (e) => setStatus(e.code === e.PERMISSION_DENIED ? '위치 권한이 꺼져 있어요. 설정에서 켜거나 장소 이름으로 찾아 주세요.' : '현재 위치를 찾지 못했어요. 장소 이름으로 찾아 주세요.'),
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
-  };
-  return (
-    <section className="search" aria-label="출발지 찾기">
-      <div className="bar">
-        <div className="field">
-          <i style={{ background: color }} />
-          <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="역, 동네, 학교 이름" aria-label="출발지 이름" enterKeyHint="search" />
-        </div>
-        <button className="plain" onClick={() => history.back()}>닫기</button>
-      </div>
-      <div className="row">
-        <button className="secondary" onClick={here}><Icon name="here" />현재 위치</button>
-        <button className="secondary" onClick={pick}><Icon name="pin" />지도에서 고르기</button>
-      </div>
-      {status && <p className="message" role="status">{status}</p>}
-      {mine.length > 0 && (
-        <ul className="saved group" aria-label="저장한 장소">
-          {mine.map((s) => (
-            <li key={s.label}>
-              <button onClick={() => choose(s)}>{s.label}<small>저장한 장소</small></button>
-              <button className="remove" aria-label={`${s.label} 지우기`} onClick={() => setSaved(removeSpot(s.label))}><Icon name="minus" /></button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {results.length > 0 && <ul className="group">
-        {results.map((p) => (
-          <li key={`${p.name}${p.x}${p.y}`}>
-            <button onClick={() => choose({ label: p.name, lon: p.x, lat: p.y })}>{p.name}<small>{p.region}</small></button>
-          </li>
-        ))}
-      </ul>}
-      {text.trim() && !results.length && !mine.length && <p className="message">‘{text}’ 검색 결과가 없어요. 가까운 역이나 동네 이름으로 찾아 주세요.</p>}
-    </section>
-  );
+function Tile({ icon, label, name, on, act, href }: { icon: IconName; label: string; name?: string; on?: boolean; act?: () => void; href?: string }) {
+  const inside = <><Icon name={icon} />{label}</>;
+  return href
+    ? <a href={href} target="_blank" rel="noreferrer" aria-label={name}>{inside}</a>
+    : <button className={on ? 'on' : ''} aria-pressed={on} aria-label={name} onClick={act}>{inside}</button>;
 }
 
-function nearest(places: Place[], lon: number, lat: number, accept: (p: Place) => boolean): Place | null {
-  let best: Place | null = null, min = Infinity;
-  for (const p of places) {
-    const d = ((p.x - lon) * 0.8) ** 2 + (p.y - lat) ** 2;
-    if (d < min && accept(p)) {
-      min = d;
-      best = p;
+/** 손잡이를 끌거나 눌러 시트를 접고 편다. 높이가 바뀔 때는 있던 자리에서 미끄러진다. */
+function useSheet(panel: { current: HTMLElement | null }, low: boolean, setLow: (low: boolean) => void, view: View) {
+  const top = useRef(0), last = useRef(view), dragged = useRef(false);
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!el || !phone()) return;
+    const from = top.current - el.getBoundingClientRect().top;
+    if (last.current === view && top.current && Math.abs(from) > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      el.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' });
     }
-  }
-  return best;
+    last.current = view;
+  }, [low, view]);
+  const down = (e: PointerEvent) => {
+    const el = panel.current;
+    dragged.current = false;
+    top.current = el?.getBoundingClientRect().top ?? 0;
+    if (!el || !phone() || !e.isPrimary) return;
+    const start = e.clientY;
+    let dy = 0;
+    // 빠르게 튕기면 첫 움직임부터 손잡이 밖이므로 창 전체에서 듣는다.
+    const move = (m: globalThis.PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
+      dy = m.clientY - start;
+      if (Math.abs(dy) < 6 && !dragged.current) return;
+      dragged.current = true;
+      // 더 갈 수 없는 쪽으로는 조금만 따라간다.
+      el.style.transform = `translateY(${low ? dy / (dy < 0 ? 3 : 8) : dy / (dy > 0 ? 1 : 8)}px)`;
+    };
+    const end = (u: globalThis.PointerEvent) => {
+      if (u.pointerId !== e.pointerId) return;
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      if (!dragged.current) return;
+      top.current = el.getBoundingClientRect().top;
+      el.style.transform = '';
+      if (low ? dy < -40 : dy > 50) return setLow(!low);
+      el.animate([{ transform: `translateY(${top.current - el.getBoundingClientRect().top}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+  };
+  // 끌고 나서 손잡이 위에서 손을 떼도 한 번 더 눌리지 않게 한다.
+  const click = (e: MouseEvent) => { if (dragged.current) { e.stopPropagation(); dragged.current = false; } };
+  return { onPointerDown: down, onClickCapture: click };
 }
-const near = (places: Place[], lon: number, lat: number) => `${nearest(places, lon, lat, () => true)?.name ?? '고른 위치'} 근처`;
-/** 같은 이름을 구분할 수 있게 가까운 시·군·구를 보여준다. */
-const region = (places: Place[], p: Place) => /(시|군|구)$/.test(p.name) ? '' : nearest(places, p.x, p.y, (q) => q.kind === 'area' && /(시|군|구)$/.test(q.name))?.name ?? '';
 
-const point = (name: string, at: { lon: number; lat: number }) => `${encodeURIComponent(name.replaceAll(',', ' ').replaceAll('/', ' '))},${at.lat},${at.lon}`;
-const route = (p: Person, to: Option) => `https://map.kakao.com/link/by/${p.mode === 'car' ? 'car' : 'traffic'}/${point(p.spot!.label, p.spot!)}/${point(to.name, to)}`;
+const sameSpot = (a: Spot, b: Spot) => Math.abs(a.lon - b.lon) < 1e-5 && Math.abs(a.lat - b.lat) < 1e-5;
+const length = (points: [number, number][]) => points.reduce((sum, [x, y], i) => sum + (i ? Math.hypot((x - points[i - 1][0]) * Math.cos((y * Math.PI) / 180), y - points[i - 1][1]) * 111195 : 0), 0);
 
 function explain(problem: Problem, people: Person[]): string {
   if (problem.kind === 'no-stop') return `${people[problem.index].spot!.label}에는 걸어갈 수 있는 정류장이 없어요. 자동차로 바꾸거나 출발지를 옮겨 주세요.`;

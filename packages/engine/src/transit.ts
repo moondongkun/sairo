@@ -161,31 +161,47 @@ export class Journey {
     this.labels = finder.search(seeds);
     this.lastStop = new Int32Array(finder.places.length).fill(-1);
     this.placeTimes = Int32Array.from(finder.places, (p, i) => {
-      const direct = metersBetween(lon * 1e5, lat * 1e5, p.x * 1e5, p.y * 1e5);
-      let best = direct <= 2000 ? walkTime(direct) : INF;
-      for (const { stop, time } of finder.placeAccess(i)) {
-        const t = this.labels.time[stop] + time;
-        if (t < best) { best = t; this.lastStop[i] = stop; }
-      }
-      return best;
+      const { time, stop } = this.reach(p, finder.placeAccess(i));
+      this.lastStop[i] = stop;
+      return time;
     });
   }
 
   /** 장소까지 어떻게 가는지 구간별로 돌려준다. */
   legs(place: number): Leg[] {
-    const { net, places } = this.finder, { time, walkedFrom, rodeFrom, previous, aboard } = this.labels, { stops } = net;
+    return this.placeTimes[place] >= INF ? [] : this.trace(this.finder.places[place], this.lastStop[place], this.placeTimes[place]);
+  }
+
+  /** 만남 장소가 아닌 아무 곳까지 가는 길. 갈 수 없으면 null */
+  to(target: { name: string; x: number; y: number }): { time: number; legs: Leg[] } | null {
+    const { time, stop } = this.reach(target, this.finder.around(target.x, target.y));
+    return time >= INF ? null : { time, legs: this.trace(target, stop, time) };
+  }
+
+  /** 가까우면 걷고, 아니면 내려서 걷는 시간까지 가장 빠른 정류장을 고른다. 걸어가면 stop은 -1 */
+  private reach(p: { x: number; y: number }, access: { stop: number; time: number }[]): { time: number; stop: number } {
+    const direct = metersBetween(this.start[0] * 1e5, this.start[1] * 1e5, p.x * 1e5, p.y * 1e5);
+    let best = direct <= 2000 ? walkTime(direct) : INF, last = -1;
+    for (const { stop, time } of access) {
+      const t = this.labels.time[stop] + time;
+      if (t < best) { best = t; last = stop; }
+    }
+    return { time: best, stop: last };
+  }
+
+  private trace(target: { name: string; x: number; y: number }, last: number, total: number): Leg[] {
+    const { net } = this.finder, { time, walkedFrom, rodeFrom, previous, aboard } = this.labels, { stops } = net;
     const at = (s: number): [number, number] => [stops.x[s] / 1e5, stops.y[s] / 1e5];
-    const target = places[place], legs: Leg[] = [];
+    const legs: Leg[] = [];
     const walk = (from: string, to: string, t: number, a: [number, number], b: [number, number]) => {
-      const last = legs.at(-1);
+      const next = legs.at(-1);
       // 뒤에서부터 만들므로 이어지는 걷기는 앞에 붙인다.
-      if (last?.kind === 'walk') { last.from = from; last.minutes += t / 600; last.points.unshift(a); }
+      if (next?.kind === 'walk') { next.from = from; next.minutes += t / 600; next.points.unshift(a); }
       else legs.push({ kind: 'walk', line: '', from, to, minutes: t / 600, points: [a, b] });
     };
-    let s = this.lastStop[place];
-    if (this.placeTimes[place] >= INF) return [];
-    if (s < 0) walk('출발지', target.name, this.placeTimes[place], this.start, [target.x, target.y]);
-    else walk(stops.name[s], target.name, this.placeTimes[place] - time[s], at(s), [target.x, target.y]);
+    let s = last;
+    if (s < 0) walk('출발지', target.name, total, this.start, [target.x, target.y]);
+    else walk(stops.name[s], target.name, total - time[s], at(s), [target.x, target.y]);
     while (s >= 0) {
       if (rodeFrom[s] >= 0) {
         let e = rodeFrom[s];

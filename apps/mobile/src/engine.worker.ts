@@ -1,5 +1,5 @@
-import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, type Incoming, type Journey, type Place, type RoadNetwork } from '@sairo/engine';
-import type { Found, Part, Reply, Request } from './protocol';
+import { allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, walkTime, type Incoming, type Journey, type Place, type RoadNetwork } from '@sairo/engine';
+import type { Found, Part, Reply, Request, Spot, WayRequest, Ways } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
 
@@ -18,6 +18,8 @@ let extra: number[];
 let hops: Int32Array;
 /** 걸을 수 있는 도로망(CSR). 시간은 0.1초 */
 let walkFirst: Int32Array, walkTo: Int32Array, walkCost: Int32Array;
+/** walkTo의 칸마다 도로 간선, 길을 되짚을 때 노드마다 들어온 칸 */
+let walkEdge: Int32Array, walkedBy: Int32Array;
 /** 정류장마다 가장 가까운 도로 노드와 거기까지 걷는 시간. 없으면 -1 */
 let stopNode: Int32Array, stopGap: Int32Array;
 /** 걸을 수 있는 노드를 약 1km 칸으로 나눈 격자 */
@@ -38,7 +40,7 @@ const ready = (async () => {
   transit = new TransitFinder(decodeTransit(new Uint8Array(lines)), venues);
   hops = findHops();
   incoming = buildIncoming(g.n, g.tail, g.head, g.forward, g.backward);
-  post({ type: 'ready', places });
+  post({ type: 'ready', places, rails: rails() });
 })();
 ready.catch((e) => post({ type: 'failed', message: String(e) }));
 /** 걷는 길은 빛을 그릴 때만 필요하므로, 사람들이 출발지를 고르는 동안 준비한다. */
@@ -48,9 +50,10 @@ const streets = ready.then(() => new Promise<number>((done) => setTimeout(() => 
   done(performance.now() - before);
 })));
 
-self.onmessage = async ({ data }: MessageEvent<Request>) => {
+self.onmessage = async ({ data }: MessageEvent<Request | WayRequest>) => {
   await ready;
   const streetsMs = await streets;
+  if ('from' in data) return post({ type: 'ways', id: data.id, ways: ways(data) });
   const started = performance.now();
   const { id, spots, goal, lively } = data;
   const extraOf = lively ? dullness : undefined;
@@ -92,6 +95,71 @@ interface Travel {
   route: (venue: number) => Part[];
   rides: (venue: number) => string[];
   wave: (limit: number, budget: number, anchor: [number, number]) => Float32Array;
+}
+
+function rails(): { line: string; hops: [number, number][][] }[] {
+  const { net } = transit, { x, y } = net.stops, at = (s: number): [number, number] => [x[s] / 1e5, y[s] / 1e5];
+  const lines = net.lines.slice(0, net.railLines).map((line) => ({ line, hops: [] as [number, number][][] })), seen = new Set<string>();
+  for (let run = 0; run < net.runLine.length; run++) {
+    const line = net.runLine[run];
+    // 급행은 일반 열차와 같은 선로라 겹쳐 그리지 않는다.
+    if (line >= net.railLines || /급행$|직통/.test(net.lines[line])) continue;
+    for (let e = net.runFirst[run]; e < net.runFirst[run + 1]; e++) for (let l = net.linkFirst[e]; l < net.linkFirst[e + 1]; l++) {
+      const a = net.at[e], b = net.at[net.linkTo[l]], key = `${line} ${Math.min(a, b)} ${Math.max(a, b)}`;
+      if (a === b || seen.has(key)) continue;
+      seen.add(key);
+      lines[line].hops.push([at(a), at(b)]);
+    }
+  }
+  return lines.filter((l) => l.hops.length);
+}
+
+/** 두 곳 사이의 대중교통, 자동차, 걷는 길 */
+function ways({ from, to }: WayRequest): Ways {
+  const length = (points: [number, number][]) => points.reduce((sum, p, i) => sum + (i ? meters(points[i - 1][0] * 1e5, points[i - 1][1] * 1e5, p[0] * 1e5, p[1] * 1e5) : 0), 0);
+  const whole = (kind: 'car' | 'walk', time: number, points: [number, number][]) => ({ minutes: time / 600, meters: length(points), legs: [{ kind, line: '', from: from.label, to: to.label, minutes: time / 600, points }] });
+  const start = nearestNode(g, from.lon, from.lat), end = nearestNode(g, to.lon, to.lat);
+  let car = null;
+  if (start >= 0 && end >= 0) {
+    const dist = allDistances(finder.h, start);
+    if (dist[end] < INF) car = whole('car', dist[end], line(dist, end));
+  }
+  const found = transit.from(from.lon, from.lat)?.to({ name: to.label, x: to.lon, y: to.lat });
+  const legs = found?.legs.map((l) => ({ ...l, from: l.from === '출발지' ? from.label : l.from }));
+  const foot = walk(from, to);
+  return { transit: found && legs ? { minutes: found.time / 600, meters: length(legs.flatMap((l) => l.points)), legs } : null, car, walk: foot && whole('walk', foot.time, foot.points) };
+}
+
+/** 길을 따라 걷는 가장 빠른 길. 30km보다 멀면 찾지 않는다. */
+function walk(from: Spot, to: Spot): { time: number; points: [number, number][] } | null {
+  const a: [number, number] = [from.lon, from.lat], b: [number, number] = [to.lon, to.lat];
+  const gap = meters(a[0] * 1e5, a[1] * 1e5, b[0] * 1e5, b[1] * 1e5);
+  if (gap > 30_000) return null;
+  // 아주 가까우면 도로망보다 곧장 걷는 쪽이 맞다.
+  if (gap < 150) return { time: walkTime(gap), points: [a, b] };
+  const start = nearestWalkable(a[0] * 1e5, a[1] * 1e5), end = nearestWalkable(b[0] * 1e5, b[1] * 1e5);
+  if (start.node < 0 || end.node < 0) return null;
+  const time = new Int32Array(g.n).fill(INF), before = new Int32Array(g.n).fill(-1), heap = new MinHeap();
+  time[start.node] = start.time;
+  heap.push(start.time, start.node);
+  while (heap.size) {
+    const [t, v] = heap.pop();
+    if (t > time[v]) continue;
+    if (v === end.node) break;
+    for (let k = walkFirst[v]; k < walkFirst[v + 1]; k++) {
+      const u = walkTo[k], nt = t + walkCost[k];
+      if (nt < time[u]) { time[u] = nt; before[u] = v; walkedBy[u] = k; heap.push(nt, u); }
+    }
+  }
+  if (time[end.node] >= INF) return null;
+  const points: [number, number][] = [b];
+  for (let v = end.node; ; v = before[v]) {
+    points.push([g.x[v] / 1e5, g.y[v] / 1e5]);
+    if (before[v] < 0) break;
+    const e = walkEdge[walkedBy[v]], bend = Array.from({ length: g.shapeFirst[e + 1] - g.shapeFirst[e] }, (_, i): [number, number] => [g.shape[2 * (g.shapeFirst[e] + i)] / 1e5, g.shape[2 * (g.shapeFirst[e] + i) + 1] / 1e5]);
+    points.push(...(g.head[e] === v ? bend.reverse() : bend));
+  }
+  return { time: time[end.node] + end.time, points: [...points, a].reverse() };
 }
 
 function drive(lon: number, lat: number): Travel | null {
@@ -164,6 +232,8 @@ function buildStreets(): void {
   walkFirst = degree.slice();
   walkTo = new Int32Array(walkFirst[g.n]);
   walkCost = new Int32Array(walkFirst[g.n]);
+  walkEdge = new Int32Array(walkFirst[g.n]);
+  walkedBy = new Int32Array(g.n);
   const fill = walkFirst.slice(0, g.n);
   for (let e = 0; e < m; e++) {
     if (!walkable(e)) continue;
@@ -175,6 +245,7 @@ function buildStreets(): void {
       px = nx; py = ny;
     }
     const cost = Math.max(1, Math.round((length / WALK_SPEED) * 10));
+    walkEdge[fill[a]] = walkEdge[fill[b]] = e;
     walkTo[fill[a]] = b; walkCost[fill[a]++] = cost;
     walkTo[fill[b]] = a; walkCost[fill[b]++] = cost;
   }

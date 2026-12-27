@@ -68,6 +68,11 @@ test('길 안내의 구간을 더하면 전체 시간과 같고 끊기지 않는
       assert.ok(Math.abs(legs.reduce((s, l) => s + l.minutes, 0) * 600 - journey.placeTimes[p]) < 1e-6);
       legs.slice(1).forEach((l, i) => assert.deepEqual(l.points[0], legs[i].points.at(-1)));
       rides += legs.filter((l) => l.kind !== 'walk').length;
+      // 아무 곳까지 가는 길은 정류장을 더 멀리까지 보므로 같거나 더 빠르다.
+      const way = journey.to(places[p])!;
+      assert.ok(way.time <= journey.placeTimes[p]);
+      assert.ok(Math.abs(way.legs.reduce((s, l) => s + l.minutes, 0) * 600 - way.time) < 1e-6);
+      way.legs.slice(1).forEach((l, i) => assert.deepEqual(l.points[0], way.legs[i].points.at(-1)));
     });
   }
   assert.ok(rides > 1000);

@@ -64,6 +64,8 @@ export class WaveLayer implements CustomLayerInterface {
   private until = 1;
   now = 0;
   rest = 0.3;
+  /** 다른 길을 보는 동안 빛을 숨긴다. */
+  hidden = false;
 
   onAdd(map: GlMap, context: WebGLRenderingContext | WebGL2RenderingContext): void {
     const gl = (this.gl = context as WebGL2RenderingContext);
@@ -117,7 +119,7 @@ export class WaveLayer implements CustomLayerInterface {
   }
 
   render(_gl: WebGLRenderingContext | WebGL2RenderingContext, input: CustomRenderMethodInput): void {
-    if (!this.people.length) return;
+    if (!this.people.length || this.hidden) return;
     const gl = this.gl, m = input.defaultProjectionData.mainMatrix as unknown as ArrayLike<number>, [x, y] = this.anchor;
     // 원점을 옮겨 확대했을 때 좌표가 떨리지 않게 한다.
     const matrix = Float32Array.from(m);

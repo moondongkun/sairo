@@ -10,9 +10,11 @@ test('대중교통으로 두 사람의 중간지점을 찾고 길을 보여준�
   const [a, b] = await minutes(page);
   expect(Math.abs(a - b)).toBeLessThanOrEqual(10);
   expect(Math.max(a, b)).toBeLessThan(40);
-  // 사람마다 타는 노선과 카카오맵 대중교통 길찾기가 있다.
+  // 사람마다 타는 노선이 있고, 누르면 길찾기가 열린다.
   await expect(page.locator('.times small').first()).toContainText('호선');
-  await expect(page.locator('.times a').first()).toHaveAttribute('href', /map\.kakao\.com\/link\/by\/traffic\//);
+  await page.locator('.times button').first().click();
+  await expect(page.locator('.steps li').first()).toBeVisible();
+  await expect(page.getByRole('link', { name: '카카오맵에서 안내 시작' })).toHaveAttribute('href', /map\.kakao\.com\/link\/by\/traffic\//);
 });
 
 test('빛이 다 퍼지면 만나는 곳에서 한 번 빛난 뒤 결과를 보여준다', async ({ page }) => {
@@ -39,7 +41,8 @@ test('자동차와 대중교통을 섞어도 찾는다', async ({ page }) => {
   await find(page);
   await expect(page.locator('.times li')).toHaveCount(3);
   await expect(page.locator('.times small').nth(2)).toHaveText('자동차');
-  await expect(page.locator('.times a').nth(2)).toHaveAttribute('href', /link\/by\/car\//);
+  await page.locator('.times button').nth(2).click();
+  await expect(page.getByRole('link', { name: '카카오맵에서 안내 시작' })).toHaveAttribute('href', /link\/by\/car\//);
 });
 
 test('대중교통으로 갈 수 없는 사이면 자동차로 바꾸라고 알린다', async ({ page }) => {
