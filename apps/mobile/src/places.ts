@@ -1,14 +1,18 @@
 import type { Place } from '@sairo/engine';
 import type { Mode, Spot } from './protocol';
 
-/** 놀거리 점수를 칸 수(1~5)와 말로 바꾼다. */
-export const fun = (hot: number) => (hot >= 85 ? { level: 5, text: '놀거리가 아주 많아요' } : hot >= 70 ? { level: 4, text: '놀거리가 많아요' } : hot >= 50 ? { level: 3, text: '놀거리가 어느 정도 있어요' } : hot >= 30 ? { level: 2, text: '놀거리가 적은 편이에요' } : { level: 1, text: '놀거리가 거의 없어요' });
+/** 놀거리가 많은 곳이면 그렇다고 알린다. 아니면 빈 글자다. */
+export const fun = (hot: number) => (hot >= 85 ? '놀거리가 아주 많아요' : hot >= 70 ? '놀거리가 많아요' : '');
 
 export const duration = (minutes: number) => {
   const m = Math.max(1, Math.round(minutes));
   return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`;
 };
 export const distance = (meters: number) => (meters < 1000 ? `${Math.round(meters / 10) * 10}m` : `${(meters / 1000).toFixed(meters < 10_000 ? 1 : 0)}km`);
+
+type Point = { lon: number; lat: number };
+/** 두 곳 사이의 직선거리(m) */
+export const distanceBetween = (a: Point, b: Point) => Math.hypot((a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180), a.lat - b.lat) * 111_195;
 
 const apart = (p: Place, lon: number, lat: number) => ((p.x - lon) * 0.8) ** 2 + (p.y - lat) ** 2;
 export function nearest(places: Place[], lon: number, lat: number, accept: (p: Place) => boolean = () => true): Place | null {
@@ -33,6 +37,7 @@ export function hotNear(places: Place[], lon: number, lat: number): Place | null
 
 const point = (at: Spot) => `${encodeURIComponent(at.label.replaceAll(',', ' ').replaceAll('/', ' '))},${at.lat},${at.lon}`;
 export const kakaoMap = (at: Spot) => `https://map.kakao.com/link/map/${point(at)}`;
+export const kakaoSearch = (query: string) => `https://map.kakao.com/link/search/${encodeURIComponent(query)}`;
 export const kakaoWay = (mode: Mode | 'walk', from: Spot, to: Spot) => `https://map.kakao.com/link/by/${{ car: 'car', transit: 'traffic', walk: 'walk' }[mode]}/${point(from)}/${point(to)}`;
 export const naverReviews = (query: string) => `https://map.naver.com/p/search/${encodeURIComponent(query)}`;
 

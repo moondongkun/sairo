@@ -1,7 +1,9 @@
 import type { Goal, Place } from '@sairo/engine';
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Guide, rideName } from './Guide';
 import { Icon, type IconName } from './Icon';
-import { Help, Meter, SettingsPage } from './Pages';
+import { feeFor, loadParking, lotsNear, opening, today, won, type Lot } from './parking';
+import { Help, SettingsPage } from './Pages';
 import { distance, duration, fun, hotNear, kakaoMap, kakaoWay, locate, naverReviews, near, region } from './places';
 import type { Found, Mode, Problem, Reply, Request, Spot, Travel, WayRequest, Ways } from './protocol';
 import { loadSaved, loadSettings, removeSpot, saveSettings, saveSpot } from './saved';
@@ -15,9 +17,9 @@ const GOALS: Record<Goal, { label: string; text: string }> = {
   fair: { label: '공평하게', text: '가장 오래 걸리는 사람의 시간을 줄여요.' },
   quick: { label: '빠르게', text: '모두의 이동시간을 합쳐서 줄여요. 한 사람은 더 걸릴 수 있어요.' },
 };
-type View = 'edit' | 'search' | 'pick' | 'playing' | 'result' | 'place' | 'way' | 'near' | 'measure' | 'settings' | 'help';
+type View = 'edit' | 'search' | 'pick' | 'playing' | 'result' | 'place' | 'way' | 'guide' | 'parking' | 'near' | 'measure' | 'settings' | 'help';
 /** 지도 위에 검색창과 단추를 띄우는 화면 */
-const OPEN: View[] = ['edit', 'result', 'place', 'way', 'near'];
+const OPEN: View[] = ['edit', 'result', 'place', 'way', 'parking', 'near'];
 /** 검색하거나 지도에서 고른 곳을 어디에 쓸지 */
 type Aim = 'start' | 'from' | 'to' | 'look';
 interface Person { color: string; spot: Spot | null; mode: Mode }
@@ -49,6 +51,10 @@ export function App() {
   const [ways, setWays] = useState<Ways | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
   const [shops, setShops] = useState<(Seen & { meters: number })[]>([]);
+  /** 주차장을 찾은 곳과 그 주변 주차장. 읽는 중이면 null, 읽지 못하면 'failed' */
+  const [lots, setLots] = useState<(Lot & { meters: number })[] | 'failed' | null>(null);
+  const [stay, setStay] = useState(120);
+  const [lot, setLot] = useState(-1);
   const [ruler, setRuler] = useState<[number, number][]>([]);
   const mapBox = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
   const scene = useRef<Scene | null>(null), worker = useRef<Worker | null>(null), request = useRef(0), wayRequest = useRef(0);
@@ -211,6 +217,7 @@ export function App() {
       if (view === 'measure') measure(lon, lat);
       else if (!OPEN.includes(view)) return;
       else if (tools) setTools(false);
+      else if (seen && view === 'parking' && seen.kind === '주차장' && Array.isArray(lots)) { setLow(false); setLot(lots.findIndex((l) => l.label === seen.label && sameSpot(l, seen))); }
       else if (seen) showPlace(seen);
       else if (phone() && (view === 'edit' || view === 'result' || view === 'near')) setLow(true);
     };
@@ -253,6 +260,30 @@ export function App() {
     if (way) scene.current?.showWay(way, route.color, padding());
     else scene.current?.hideResult();
   }, [view, way, low]);
+
+  // 차로 가는 사람이 있을 때만 주차장을 읽는다.
+  const parkAt = view === 'way' ? (travel === 'car' ? route.to : null) : view === 'result' && people.some((p) => p.mode === 'car') ? found?.options[option] ?? null : null;
+  const parkKey = parkAt && `${parkAt.lon},${parkAt.lat}`, parked = useRef<{ lon: number; lat: number; label: string } | null>(null);
+  useEffect(() => {
+    if (!parkAt) return;
+    let old = false;
+    parked.current = { lon: parkAt.lon, lat: parkAt.lat, label: 'name' in parkAt ? parkAt.name : parkAt.label };
+    setLots(null);
+    setLot(-1);
+    loadParking().then((all) => { if (!old) setLots(lotsNear(all, parkAt)); }, () => { if (!old) setLots('failed'); });
+    return () => { old = true; };
+  }, [parkKey]);
+  useEffect(() => {
+    if (!scened) return;
+    const list = view === 'parking' && Array.isArray(lots) ? lots : [];
+    scene.current?.setParking(list.map((l) => ({ label: l.label, lon: l.lon, lat: l.lat, fee: won(feeFor(l, stay)) })));
+  }, [scened, view, lots, stay]);
+  useEffect(() => {
+    if (view !== 'parking') return;
+    const list = Array.isArray(lots) ? lots : [], at = parked.current;
+    if (list[lot]) scene.current?.look(list[lot], padding(), 16.5);
+    else if (at) scene.current?.fit([at, ...list.slice(0, 5)].map((l) => [l.lon, l.lat]), padding(), 16);
+  }, [view, lot]);
 
   const showNear = (next: Category) => {
     if (view === 'near' && next === category) return history.back();
@@ -318,6 +349,14 @@ export function App() {
   const review = (spot: Spot, kind: string) => naverReviews(kind === '고른 위치' || !kind || kind === '지하철역' ? `${spot.label.replace(/ 근처$/, '')} 맛집` : `${region(places!, { x: spot.lon, y: spot.lat })} ${spot.label}`.trim());
   const chips = OPEN.includes(view) && !(view === 'edit' && !low && phone());
   const around = place && places ? hotNear(places, place.lon, place.lat) : null;
+  const driving = (
+    <button className="group park" disabled={!Array.isArray(lots) || !lots.length} onClick={() => open('parking')}>
+      <Icon name="parking" />
+      <span>주차장{Array.isArray(lots) && lots.length > 0 ? ` ${lots.length}곳` : ''}<small>{parkingNote(lots)}</small></span>
+      {Array.isArray(lots) && lots.length > 0 && <Icon name="next" />}
+    </button>
+  );
+  const goers = people.filter((p) => p.spot);
   const grip = (title: string, detail?: ReactNode, closable = false) => (
     <div className="grip" {...sheet}>
       <button className="grabber" aria-label={low ? '펼치기' : '접기'} aria-expanded={!low} onClick={() => setLow(!low)} />
@@ -409,7 +448,6 @@ export function App() {
                   <p className="note" id="goal-text">{GOALS[goal].text}</p>
                 </div>
                 <button className="why" onClick={() => open('help')}>
-                  <Meter hot={settings.lively ? 100 : 0} />
                   {settings.lively
                     ? <span>놀거리 많은 곳을 먼저 추천해요<small>놀거리는 밥집, 카페, 술집, 옷 가게예요</small></span>
                     : <span>이동시간만 보고 추천해요<small>설정에서 놀거리 추천을 껐어요</small></span>}
@@ -432,10 +470,9 @@ export function App() {
         )}
         {view === 'place' && place && places && (
           <>
-            {grip(place.label, <p>{[place.kind, region(places, { x: place.lon, y: place.lat, name: place.label })].filter(Boolean).join(', ')}</p>, true)}
+            {grip(place.label, <p>{[place.kind, region(places, { x: place.lon, y: place.lat, name: place.label }), around && fun(around.hot!)].filter(Boolean).join(', ')}</p>, true)}
             {!low && (
               <>
-                {around && <button className="why" onClick={() => open('help')}><Meter hot={around.hot!} /><span>{fun(around.hot!).text}<small>{around.name} 주변 기준</small></span><Icon name="info" /></button>}
                 <button className="primary" onClick={() => startHere(place)}>여기서 출발</button>
                 <div className="tiles">
                   <Tile icon="route" label="길찾기" act={() => startWay(place)} />
@@ -453,6 +490,13 @@ export function App() {
             {grip('길찾기', low && way ? <p>{MODE[travel]} {duration(way.minutes)}</p> : undefined, true)}
             {!low && (
               <>
+                {choiceSpot && route.to && sameSpot(route.to, choiceSpot) && goers.length > 1 && (
+                  <div className="whose" role="group" aria-label="누구의 길인지">
+                    {goers.map((p) => (
+                      <button key={p.color} aria-pressed={p.color === route.color} onClick={() => { setRoute({ from: p.spot, to: route.to, color: p.color }); setTravel(p.mode); }}><i style={{ background: p.color }} />{p.spot!.label}</button>
+                    ))}
+                  </div>
+                )}
                 <div className="group ends">
                   <div>
                     <button onClick={() => search('from')}><small>출발</small><span className={route.from ? '' : 'empty'}>{route.from?.label ?? '출발지 입력'}</span></button>
@@ -472,13 +516,61 @@ export function App() {
                 {way && travel === 'transit' && (
                   <ol className="group steps">
                     {way.legs.map((l, i) => (
-                      <li key={i}><Icon name={l.kind === 'walk' ? 'walk' : 'transit'} /><span>{l.kind === 'walk' ? `${l.to}까지 걷기` : `${l.line}${l.kind === 'bus' ? '번' : ''} 타고 ${l.to}`}{l.kind !== 'walk' && <small>{l.from}에서 타요</small>}</span><b>{duration(l.minutes)}</b></li>
+                      <li key={i}><Icon name={l.kind === 'walk' ? 'walk' : 'transit'} /><span>{l.kind === 'walk' ? `${l.to}까지 걷기` : `${rideName(l)} 타고 ${l.to}`}{l.kind !== 'walk' && <small>{l.from}에서 타요{l.stops.length > 2 && l.kind !== 'train' ? `, ${l.stops.length - 1}개 ${l.kind === 'bus' ? '정류장' : '역'} 이동` : ''}</small>}</span><b>{duration(l.minutes)}</b></li>
                     ))}
                   </ol>
                 )}
                 {way && travel !== 'transit' && <p className="note">{distance(way.meters)}예요. {travel === 'car' ? '평일 낮 평균으로 추정한 시간이에요.' : '큰길을 따라 걷는 길이라 골목보다 돌아갈 수 있어요.'}</p>}
-                {ways && !way && <p className="message">{travel === 'walk' ? '걸어가기에는 너무 멀거나 이어진 길이 없어요.' : travel === 'transit' ? '버스와 지하철로 갈 수 없어요. 자동차로 확인해 주세요.' : '도로로 이어지지 않는 곳이에요.'}</p>}
-                {route.from && route.to && <a className="secondary" target="_blank" rel="noreferrer" href={kakaoWay(travel, route.from, route.to)}>카카오맵에서 안내 시작</a>}
+                {way && travel === 'transit' && way.legs.some((l) => l.kind === 'train' || l.kind === 'coach') && <p className="note">열차와 시외버스 시간은 평균으로 짐작한 값이에요. 출발 시각은 예매 앱에서 확인해 주세요.</p>}
+                {way && travel === 'car' && driving}
+                {way && travel === 'transit' && <button className="primary" onClick={() => open('guide')}>길 안내 시작</button>}
+                {ways && !way && <p className="message">{travel === 'walk' ? '걸어가기에는 너무 멀거나 이어진 길이 없어요.' : travel === 'transit' ? '대중교통으로 갈 수 없어요. 자동차로 확인해 주세요.' : '도로로 이어지지 않는 곳이에요.'}</p>}
+                {route.from && route.to && <a className="secondary" target="_blank" rel="noreferrer" href={kakaoWay(travel, route.from, route.to)}>카카오맵에서 열기</a>}
+              </>
+            )}
+          </>
+        )}
+        {view === 'guide' && way && route.to && (
+          <>
+            <button className="round leave" aria-label="안내 닫기" onClick={() => history.back()}><Icon name="close" /></button>
+            <Guide way={way} to={route.to.label} show={(step) => scene.current?.showWay(way, route.color, padding(), step)} me={(lon, lat) => scene.current?.setMe(lon, lat)} />
+          </>
+        )}
+        {view === 'parking' && Array.isArray(lots) && (
+          <>
+            {grip('주차장', <p>{parked.current?.label}에서 1km 안에 {lots.length}곳</p>, true)}
+            {!low && (
+              <>
+                <fieldset className="segments">
+                  <legend>세워 둘 시간</legend>
+                  {[60, 120, 240].map((m) => (
+                    <label key={m}><input type="radio" name="stay" checked={stay === m} onChange={() => setStay(m)} /><span>{m / 60}시간</span></label>
+                  ))}
+                </fieldset>
+                <ul className="group lots">
+                  {lots.map((l, i) => (
+                    <li key={`${l.label}${l.lon}${l.lat}`} ref={(el) => { if (i === lot) el?.scrollIntoView({ block: 'nearest' }); }}>
+                      <button aria-expanded={i === lot} onClick={() => setLot(i === lot ? -1 : i)}>
+                        <span>{l.label}<small>{distance(l.meters)}, 오늘 {today(l)}</small></span>
+                        <b className={feeFor(l, stay) === null ? 'unknown' : ''}>{won(feeFor(l, stay))}</b>
+                      </button>
+                      {i === lot && (
+                        <div className="lot">
+                          <dl>
+                            {l.fee && [60, 120, 240].map((m) => <div key={m}><dt>{m / 60}시간</dt><dd>{won(feeFor(l, m))}</dd></div>)}
+                            {l.day > 0 && <div><dt>하루</dt><dd>{won(l.day)}</dd></div>}
+                          </dl>
+                          {l.fee && <p>{l.fee[0] > 0 ? `처음 ${l.fee[0]}분 ${won(l.fee[1])}, 그 뒤 ` : ''}{l.fee[2]}분마다 {won(l.fee[3])}</p>}
+                          {l.price === 'part' && <p>시간이나 요일에 따라 무료일 때가 있어요.</p>}
+                          <p>{new Set(l.hours).size === 1 ? `매일 ${opening(l.hours[0])}` : `평일 ${opening(l.hours[0])}, 토요일 ${opening(l.hours[1])}, 공휴일 ${opening(l.hours[2])}`}</p>
+                          <p>{l.slots ? `${l.slots.toLocaleString('ko-KR')}대, ` : ''}{l.asof.replace(/-0?/, '년 ')}월 자료</p>
+                          <a className="secondary" target="_blank" rel="noreferrer" href={kakaoMap(l)}>카카오맵에서 보기</a>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="note">공영주차장 위주의 자료라 민간 주차장은 빠진 곳이 많아요. 빈자리는 알 수 없고, 요금은 현장과 다를 수 있어요.</p>
               </>
             )}
           </>
@@ -514,7 +606,7 @@ export function App() {
             {grip(choice.name, (
               <>
                 <p>가장 오래 걸리는 사람이 {duration(Math.max(...choice.minutes))}</p>
-                {choice.hot !== undefined && <p className="fun"><Meter hot={choice.hot} />{fun(choice.hot).text}</p>}
+                {choice.hot !== undefined && fun(choice.hot) && <p className="fun">{fun(choice.hot)}</p>}
               </>
             ))}
             {!low && (
@@ -540,8 +632,10 @@ export function App() {
                     </li>
                   ))}
                 </ul>
+                {people.some((p) => p.mode === 'car') && driving}
                 {settings.reviews && <a className="primary" target="_blank" rel="noreferrer" href={review(choiceSpot, '')}>네이버 맛집 리뷰</a>}
                 <div className="tiles">
+                  <Tile icon="route" label="길 안내" act={() => startWay(choiceSpot, people.find((p) => p.mode === 'transit') ?? people[0])} />
                   <Tile icon="nearby" label="주변" name="주변 음식점 보기" act={() => showNear('food')} />
                   <Tile icon="star" label={saved.some((s) => sameSpot(s, choiceSpot)) ? '저장됨' : '저장'} on={saved.some((s) => sameSpot(s, choiceSpot))} act={() => toggleSaved(choiceSpot)} />
                   <Tile icon="share" label="공유" act={() => void share(`${choice.name}에서 만나요`, choiceSpot)} />
@@ -571,6 +665,8 @@ function Tile({ icon, label, name, on, act, href }: { icon: IconName; label: str
 /** 손잡이를 끌거나 눌러 시트를 접고 편다. 높이가 바뀔 때는 있던 자리에서 미끄러진다. */
 function useSheet(panel: { current: HTMLElement | null }, low: boolean, setLow: (low: boolean) => void, view: View) {
   const top = useRef(0), last = useRef(view), dragged = useRef(false);
+  // 앞 화면에서 내려 둔 자리가 남아 제목이 가려지지 않게 한다.
+  useLayoutEffect(() => { panel.current?.scrollTo(0, 0); }, [view]);
   useLayoutEffect(() => {
     const el = panel.current;
     if (!el || !phone()) return;
@@ -619,9 +715,18 @@ function useSheet(panel: { current: HTMLElement | null }, low: boolean, setLow: 
 const sameSpot = (a: Spot, b: Spot) => Math.abs(a.lon - b.lon) < 1e-5 && Math.abs(a.lat - b.lat) < 1e-5;
 const length = (points: [number, number][]) => points.reduce((sum, [x, y], i) => sum + (i ? Math.hypot((x - points[i - 1][0]) * Math.cos((y * Math.PI) / 180), y - points[i - 1][1]) * 111195 : 0), 0);
 
+function parkingNote(lots: (Lot & { meters: number })[] | 'failed' | null): string {
+  if (lots === 'failed') return '주차장 자료를 읽지 못했어요';
+  if (!lots) return '찾는 중';
+  if (!lots.length) return '1km 안에 자료가 있는 주차장이 없어요';
+  const fees = lots.map((l) => feeFor(l, 120)).filter((f) => f !== null);
+  const least = Math.min(...fees), price = !fees.length ? '' : !least ? ', 무료인 곳 있음' : `, 2시간 ${won(least)}${fees.some((f) => f > least) ? '부터' : ''}`;
+  return `가장 가까운 곳 ${distance(lots[0].meters)}${price}`;
+}
+
 function explain(problem: Problem, people: Person[]): string {
   if (problem.kind === 'no-stop') return `${people[problem.index].spot!.label}에는 걸어갈 수 있는 정류장이 없어요. 자동차로 바꾸거나 출발지를 옮겨 주세요.`;
   if (problem.kind === 'off-road') return `${people[problem.index].spot!.label}에는 가까운 도로가 없어요. 출발지를 바꿔 주세요.`;
-  if (people.some((p) => p.mode === 'transit')) return '버스와 지하철로 함께 갈 수 있는 장소가 없어요. 서로 다른 도시라면 자동차로 바꿔 주세요.';
+  if (people.some((p) => p.mode === 'transit')) return '대중교통으로 함께 갈 수 있는 장소가 없어요. 자동차로 바꿔 주세요.';
   return '도로로 함께 갈 수 있는 장소가 없어요. 섬과 육지가 섞여 있는지 확인해 주세요.';
 }

@@ -22,7 +22,7 @@ test('놀거리를 켜면 할 것이 많은 곳을, 끄면 시간이 가장 공�
   await expect(page.getByText('이동시간만 보고 추천해요')).toBeVisible();
   await find(page);
   await expect(name).not.toHaveText(lively!);
-  await expect(page.locator('.fun')).not.toContainText('많아요');
+  await expect(page.locator('.fun')).toHaveCount(0);
   expect(Math.max(...(await minutes(page)))).toBeLessThanOrEqual(slower);
   await expect(page.getByRole('link', { name: '네이버 맛집 리뷰' })).toHaveCount(0);
 

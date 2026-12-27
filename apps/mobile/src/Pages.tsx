@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
-import { fun } from './places';
 import { clearRecent, loadRecent, type Settings } from './saved';
 
 /** 화면을 다 쓰는 안내와 설정 */
@@ -14,11 +13,6 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
       <div className="scroll">{children}</div>
     </section>
   );
-}
-
-export function Meter({ hot }: { hot: number }) {
-  const { level } = fun(hot);
-  return <span className="meter" aria-hidden="true">{[1, 2, 3, 4, 5].map((n) => <i key={n} className={n <= level ? 'on' : ''} />)}</span>;
 }
 
 /** 두 기준이 어떻게 다른지 두 사람의 예로 보여준다. */
@@ -43,12 +37,14 @@ export function Help() {
         <h2>놀거리</h2>
         <p>만나서 함께 갈 만한 곳이에요. 밥집, 카페, 술집, 옷과 화장품 가게를 봐요.</p>
         <p>가운데여도 할 것이 없으면 만나기 아쉬우니까, 놀거리가 많은 곳을 먼저 추천해요. 놀거리가 가장 적은 곳은 모두가 15분 더 걸리는 것으로 쳐서 뒤로 보내요.</p>
-        <ul className="levels">
-          {[90, 75, 55, 35, 10].map((hot) => <li key={hot}><Meter hot={hot} />{fun(hot).text}</li>)}
-        </ul>
         <p className="note">서울은 저녁과 주말의 카드 결제 건수로 재요. 다른 지역은 지도에 등록된 음식점 수로 짐작해서 덜 정확해요.</p>
       </section>
       <p className="note">이동시간은 평일 낮 평균으로 추정한 값이에요. 실시간 교통은 반영하지 않아요.</p>
+      <section className="group card">
+        <h2>열차와 시외버스</h2>
+        <p>KTX, SRT, ITX, 무궁화호가 서는 역과 걸리는 시간은 평균으로 짐작했어요. 시외버스는 자료가 있는 강원, 광양 노선과 서울에서 큰 도시로 가는 고속버스만 있어요.</p>
+        <p className="note">출발 시각과 남은 자리는 예매 앱에서 확인해 주세요.</p>
+      </section>
     </Page>
   );
 }
@@ -85,7 +81,7 @@ export function SettingsPage({ settings, change, help }: { settings: Settings; c
         <button className="link" disabled={!recent} onClick={() => { clearRecent(); setRecent(0); }}>{recent ? '최근 검색 지우기' : '최근 검색이 없어요'}</button>
       </div>
       <p className="note">출발지, 저장한 장소, 최근 검색은 이 기기에만 있어요. 네이버 지도나 카카오맵을 열 때만 고른 장소와 길이 그쪽으로 전해져요.</p>
-      <p className="note">지도와 가게 정보는 OpenStreetMap, 놀거리는 서울시 상권분석서비스 자료로 만들었어요.</p>
+      <p className="note">지도와 가게 정보는 OpenStreetMap, 놀거리는 서울시 상권분석서비스, 주차장은 전국주차장정보표준데이터로 만들었어요.</p>
     </Page>
   );
 }

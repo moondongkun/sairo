@@ -49,7 +49,7 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
-h1, h2, p, ul, ol, fieldset { margin: 0; padding: 0; border: 0; }
+h1, h2, p, ul, ol, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
 ul, ol { list-style: none; }
 button, input { font: inherit; letter-spacing: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; min-height: 48px; }
@@ -148,7 +148,7 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .choice .note { min-height: 19px; }
 /* 놀거리를 왜 먼저 보는지. 누르면 자세한 설명이 열린다. */
 .why { display: flex; align-items: center; gap: 12px; padding: 0 6px; text-align: left; font-size: 15px; }
-.why span:not(.meter) { flex: 1; }
+.why span { flex: 1; }
 .why small { display: block; font-size: 13px; color: var(--second); }
 .why > .icon { color: var(--tint); }
 .tiles { display: flex; gap: 8px; }
@@ -164,6 +164,36 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .ends small { flex: none; font-size: 14px; color: var(--second); }
 .ends span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .swap { flex: none; width: 52px; display: grid; place-items: center; color: var(--tint); }
+.park { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 14px 9px 16px; text-align: left; }
+.park span { flex: 1; }
+.park small, .lots small { display: block; font-size: 14px; color: var(--second); }
+.park .icon { color: var(--tint); }
+.park .icon:last-child:not(:first-child) { width: 16px; height: 16px; color: var(--second); }
+.whose { display: flex; gap: 8px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.whose button { display: flex; align-items: center; gap: 8px; flex: none; max-width: 60%; min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--fill); font-size: 15px; }
+.whose button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--tint); font-weight: 600; }
+.whose i { width: 10px; height: 10px; border-radius: 50%; }
+.lots button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 9px 16px; text-align: left; }
+.lots button span { flex: 1; min-width: 0; }
+.lots b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lots .unknown { font-weight: 400; color: var(--second); }
+.lot { display: grid; gap: 8px; padding: 2px 16px 14px; font-size: 15px; color: var(--second); }
+.lot dl { display: flex; gap: 20px; color: var(--label); }
+.lot dl:empty { display: none; }
+.lot dt { font-size: 13px; color: var(--second); }
+.lot dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.lot .secondary { margin-top: 4px; }
+.guide { display: grid; gap: 14px; }
+.guide h2 { padding-right: 44px; font-size: 24px; line-height: 1.2; }
+.guide [role='status'] p { margin-top: 6px; }
+.guide .rest { font-weight: 600; color: var(--tint); }
+.guide .row .primary { flex: 1; }
+.guide .eta { display: flex; justify-content: space-between; gap: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.progress { display: flex; gap: 4px; }
+.progress li { flex-basis: 0; height: 6px; border-radius: 3px; background: var(--fill); }
+.progress .done { background: var(--second); }
+.progress .now { background: var(--button); }
+.panel .leave { position: absolute; top: 16px; right: 16px; z-index: 1; }
 .steps li { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 16px; }
 .steps span { flex: 1; }
 .steps small { display: block; font-size: 14px; color: var(--second); }
@@ -198,8 +228,6 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .contrast :is(.group > li + li, .people li + li, .people + .add) { border-top: var(--edge); }
 .contrast .segments input:checked + span { background: var(--button); color: #fff; }
 .contrast .segments input:checked + span small { color: #fff; }
-.contrast .meter i { background: none; box-shadow: inset 0 0 0 1.5px var(--second); }
-.contrast .meter .on { background: var(--amber); box-shadow: none; }
 .contrast :is(.where i, .times em, .start) { font-size: 13px; }
 .contrast .where i { width: 22px; height: 22px; border: 1.5px solid var(--label); }
 .contrast .times em { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; border: 1.5px solid var(--label); }
@@ -207,17 +235,13 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .contrast .times i, .contrast .example i { height: 10px; border: 1.5px solid var(--label); }
 
 /* 결과 */
-.panel.result, .panel.near, .panel.way { max-height: 56dvh; }
+.panel.result, .panel.near, .panel.way, .panel.parking { max-height: 56dvh; }
 .panel.edit { max-height: calc(100dvh - 76px - env(safe-area-inset-top)); }
 .grabber { position: relative; justify-self: center; width: 90px; min-height: 30px; margin: -22px 0 -16px; }
 .grabber::before { content: ''; position: absolute; left: 27px; top: 8px; width: 36px; height: 5px; border-radius: 3px; background: var(--second); opacity: 0.55; }
 .result h1 { font-size: 32px; }
-.panel .fun { display: flex; align-items: center; gap: 10px; color: var(--label); }
+.panel .fun { color: var(--label); }
 /* 3D 지도의 빛기둥과 같은 색과 모양을 쓴다. */
-.meter { display: flex; align-items: flex-end; gap: 3px; height: 18px; }
-.meter i { width: 5px; border-radius: 2px; background: var(--fill); }
-.meter i:nth-child(1) { height: 6px; } .meter i:nth-child(2) { height: 9px; } .meter i:nth-child(3) { height: 12px; } .meter i:nth-child(4) { height: 15px; } .meter i:nth-child(5) { height: 18px; }
-.meter .on { background: var(--amber); }
 .options { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 3px 16px; scrollbar-width: none; }
 .options button { flex: 1 0 auto; padding: 9px 16px; text-align: left; font-weight: 600; font-size: 16px; border-radius: 20px; background: var(--fill); }
 .options small { display: block; font-size: 13px; font-weight: 400; color: var(--second); }
@@ -250,8 +274,6 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .example i { height: 10px; border-radius: 5px; background: #ff6a5c; max-width: calc(100% - 50px); }
 .example span + span i { background: #3fb4ff; }
 .example b { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.levels { display: grid; gap: 8px; padding: 6px 0; font-size: 15px; }
-.levels li { display: flex; align-items: center; gap: 12px; }
 .search li { display: flex; }
 .search li button:not(.remove) { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 0 16px; text-align: left; }
 .search li .remove { margin: 0; }

@@ -21,13 +21,15 @@ The search runs on the phone. Starting points never leave the device, and the ap
 ## Features
 
 - **Two goals:** 공평하게 minimises the longest trip; 빠르게 balances the longest trip and the total.
-- **Per-person travel mode:** 대중교통 (bus, subway and walking) or 자동차, mixed freely in one search.
+- **Per-person travel mode:** 대중교통 (bus, subway, trains including KTX, some intercity buses, and walking) or 자동차, mixed freely in one search.
 - **Places with more to do first:** a place with little to do counts as up to 15 minutes further away for everyone, so a lively area wins over a quiet station nearby. It is on by default, explained in the app, and can be switched off in settings. See [docs/hot-places.md](docs/hot-places.md).
 - **3D map:** buildings, and a column of light at each place that is taller where there is more to do.
 - **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests two others at least 1 km apart.
 - **Exact starting points:** press and hold the map to start from there, drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
 - **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
-- **Links out:** turn-by-turn guidance in Kakao Map and restaurant reviews in Naver Map.
+- **Step-by-step transit guidance:** pick one of the people and follow their route: walk, board, get off. With location permission it moves to the next step by itself; the location stays on the phone.
+- **Parking for drivers:** car parks within 1 km of the place, with the price for 1, 2 and 4 hours. Mostly public car parks, and no live availability.
+- **Links out:** driving guidance in Kakao Map and restaurant reviews in Naver Map.
 - **Offline:** the road and transit networks ship inside the app. Without a network the app draws its own roads instead of the background map.
 - **Accessibility:** text contrast of at least 4.5:1, a high-contrast mode (7:1, with a number for each person), large touch targets, screen-reader labels, and no animation when reduced motion is on.
 
@@ -113,6 +115,9 @@ On Windows, use `.\gradlew.bat`. Keep the checkout on a path without Korean char
 | 경기도 [BMS 노선 경유정류소](https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=TEXYY9BODHAA8QZ1ZZG233176356&infSeq=1), [노선 인가정보](https://data.gg.go.kr/portal/data/service/selectServicePage.do?infId=NY6BP8AQTV2KDB1EAJFK34349407&infSeq=1) | Gyeonggi bus routes (2023) | 상업적 이용 및 변경 허용 |
 | 인천광역시 [버스노선별 정류장](https://www.data.go.kr/data/15048265/fileData.do), 부산광역시 [버스노선별 승하차](https://www.data.go.kr/data/15123610/fileData.do), 대구광역시 [정류소별 노선별 배차간격](https://www.data.go.kr/data/15060936/fileData.do) | Bus routes in those cities | 이용허락범위 제한 없음 |
 | 국토교통부 [전국 버스정류장 위치정보](https://www.data.go.kr/data/15067528/fileData.do) | Stop locations | 이용허락범위 제한 없음 |
+| 전국 [주차장정보표준데이터](https://www.data.go.kr/data/15012896/standard.do) | Car parks, opening hours and prices | 이용허락범위 제한 없음 |
+| 한국철도공사 [KTX 노선별 역정보](https://www.data.go.kr/data/15127571/fileData.do), [여객열차 운행횟수](https://www.data.go.kr/data/15068409/fileData.do) | Checked by hand when listing train stops and frequencies | 이용허락범위 제한 없음 |
+| 한국도로공사 [버스 소요시간](https://www.data.go.kr/data/15103539/fileData.do), [강원](https://www.data.go.kr/data/15160531/fileData.do)·[광양](https://www.data.go.kr/data/15041760/fileData.do) 시외버스 | Intercity buses, see [docs/intercity.md](docs/intercity.md) | 이용허락범위 제한 없음 |
 
 The KTDB public-transport GTFS is not used, because its terms require prior approval for redistribution and commercial use. Raw downloads stay out of Git (`data/raw/`).
 
