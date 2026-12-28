@@ -40,10 +40,8 @@ export interface WayRequest { id: number; from: Spot; to: Spot }
 export interface Rails {
   /** 노선마다 선로를 따라가는 길 */
   lines: { line: string; paths: [number, number][][] }[];
-  /** 노선이 역에 서는 자리. 갈아타는 역은 노선마다 하나씩 있다. */
-  stops: (Spot & { line: string; change: boolean })[];
-  /** 갈아타는 역에서 서는 자리끼리 잇는 선 */
-  joins: [number, number][][];
+  /** 역 표시. far는 멀리서 볼 때 역마다 하나, near는 가까이서 볼 때 노선이 서는 자리마다 하나 */
+  stops: (Spot & { lines: string[]; from: 'far' | 'near' })[];
 }
 export interface AddressRequest { id: number; address: string }
 

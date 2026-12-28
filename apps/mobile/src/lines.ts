@@ -55,6 +55,8 @@ export function mapColor(line: string, theme: Theme): string {
 }
 /** 이름표에 쓰는 짧은 이름 */
 export const lineName = (line: string) => find(line)?.[2] || line;
+/** 역 표시에 넣는 짧은 이름. 번호가 있으면 번호만 쓴다. */
+export const lineBadge = (line: string) => { const name = lineName(line); return name.match(/(\d+)호선/)?.[1] ?? name.replace(/철도$|라인$|선$| 경전철$/, ''); };
 /** 이름표 글자색. 바탕과 4.5:1 이상이 되는 쪽을 고른다. */
 export function inkOn(color: string): string {
   const n = parseInt(color.slice(1), 16), part = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };

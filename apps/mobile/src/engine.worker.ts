@@ -138,36 +138,41 @@ const tracks = new Map<string, [number, number][]>();
 
 /** 선로 자료에서 지도에 그릴 노선과 역을 만들고, 역 사이의 선로를 tracks에 채운다. */
 function rails({ names, lines }: Tracks): Rails {
-  const stations: { label: string; x: number; y: number; dots: { x: number; y: number; lines: string[] }[] }[] = [];
+  const stops: { label: string; x: number; y: number; lines: string[] }[] = [];
   const drawn = lines.map(({ line, paths }) => ({
     line,
-    paths: paths.map(({ stops, at, shape }) => {
+    paths: paths.map(({ stops: ends, at, shape }) => {
       const points: [number, number][] = [];
       for (let i = 0, x = 0, y = 0; i < shape.length; i += 2) points.push([(x += shape[i]) / 1e5, (y += shape[i + 1]) / 1e5]);
       at.forEach((k, i) => {
-        const here = `${stops[2 * i]},${stops[2 * i + 1]}`, label = names[here], x = points[k][0] * 1e5, y = points[k][1] * 1e5;
+        const here = `${ends[2 * i]},${ends[2 * i + 1]}`, label = names[here], x = points[k][0] * 1e5, y = points[k][1] * 1e5;
         if (i) {
-          const before = `${stops[2 * i - 2]},${stops[2 * i - 1]}`, part = points.slice(at[i - 1], k + 1), back = [...part].reverse();
+          const before = `${ends[2 * i - 2]},${ends[2 * i - 1]}`, part = points.slice(at[i - 1], k + 1), back = [...part].reverse();
           for (const [name, value] of [[`${before} ${here}`, part], [`${here} ${before}`, back]] as const) {
             tracks.set(`${line} ${name}`, value);
             if (!tracks.has(name)) tracks.set(name, value);
           }
         }
         if (express(line)) return;
-        let station = stations.find((s) => s.label === label && meters(s.x, s.y, x, y) < 900);
-        if (!station) stations.push(station = { label, x, y, dots: [] });
-        const dot = station.dots.find((d) => meters(d.x, d.y, x, y) < 25);
-        if (!dot) station.dots.push({ x, y, lines: [line] });
-        else if (!dot.lines.includes(line)) dot.lines.push(line);
+        // 노선마다 서는 자리가 70m 안이면 한자리로 본다.
+        const stop = stops.find((s) => s.label === label && meters(s.x, s.y, x, y) < (s.lines.includes(line) ? 400 : 70));
+        if (!stop) stops.push({ label, x, y, lines: [line] });
+        else if (!stop.lines.includes(line)) stop.lines.push(line);
       });
       return points;
     }),
   }));
+  // 멀리서 볼 때는 같은 역의 자리들을 하나로 모아 노선을 모두 적는다.
+  const whole: typeof stops[] = [];
+  for (const s of stops) {
+    const same = whole.find((w) => w[0].label === s.label && meters(w[0].x, w[0].y, s.x, s.y) < 900);
+    if (same) same.push(s); else whole.push([s]);
+  }
+  const mark = (s: { label: string; x: number; y: number }, lines: string[], from: 'far' | 'near') => ({ label: s.label, lon: s.x / 1e5, lat: s.y / 1e5, lines, from });
   return {
     // 급행은 일반 열차와 같은 선로라 겹쳐 그리지 않는다.
     lines: drawn.filter(({ line }) => !express(line)),
-    stops: stations.flatMap((s) => s.dots.map((d) => ({ label: s.label, lon: d.x / 1e5, lat: d.y / 1e5, line: d.lines[0], change: new Set(s.dots.flatMap((o) => o.lines.map(lineName))).size > 1 }))),
-    joins: stations.flatMap((s) => s.dots.slice(1).map((d, i): [number, number][] => [[s.dots[i].x / 1e5, s.dots[i].y / 1e5], [d.x / 1e5, d.y / 1e5]])),
+    stops: [...stops.map((s) => mark(s, s.lines, 'near')), ...whole.map((w) => mark({ label: w[0].label, x: w.reduce((t, s) => t + s.x, 0) / w.length, y: w.reduce((t, s) => t + s.y, 0) / w.length }, [...new Set(w.flatMap((s) => s.lines))], 'far'))],
   };
 }
 const express = (line: string) => /급행$|직통/.test(line);

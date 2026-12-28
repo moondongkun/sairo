@@ -12,7 +12,7 @@ export const tone = (color: string, theme: Theme) => (theme === 'light' ? DEEP[c
 /** 배경 지도의 색 */
 interface Ground { land: string; building: string; outline: string; park: string; wood: string; water: string; minor: string; major: string; majorEdge: string; motorway: string; motorwayEdge: string; path: string; rail: string; border: string; name: string }
 /** 지도 위에 우리가 그리는 것의 색 */
-interface Marks { ink: string; edge: string; block: [string, string, string]; station: string; change: [fill: string, stroke: string]; saved: string; other: string; fee: string; ruler: string; columns: [top: string, high: string, low: string, chosen: string] }
+interface Marks { ink: string; edge: string; block: [string, string, string]; station: string; /** 지하철 노선의 불투명도 */ rail: number; saved: string; other: string; fee: string; ruler: string; columns: [top: string, high: string, low: string, chosen: string] }
 
 const GROUND: Record<Theme, Ground> = {
   light: { land: '#f0f0ed', building: '#e6e4df', outline: '#d8d6d0', park: '#d2eac4', wood: '#dcebd1', water: '#b3daf4', minor: '#ffffff', major: '#fff4d0', majorEdge: '#e3d3a2', motorway: '#ffd98a', motorwayEdge: '#dfb35a', path: '#d9d8d3', rail: '#c9c9c9', border: '#a9a9a9', name: '#4c5057' },
@@ -24,8 +24,8 @@ const SHARP: Record<Theme, Partial<Ground>> = {
   dark: { land: '#121214', building: '#1d1d20', outline: '#4a4b50', minor: '#5c5e64', major: '#7a7c83', majorEdge: '#121214', motorway: '#a08a5c', motorwayEdge: '#121214', border: '#a6a9b0', name: '#ffffff' },
 };
 export const MARKS: Record<Theme, Marks> = {
-  light: { ink: '#1f2126', edge: '#ffffff', block: ['#dedfe3', '#cdd0d7', '#b7bcc7'], station: '#4a6fd0', change: ['#ffffff', '#3a3d43'], saved: '#8a5a00', other: '#5b6068', fee: '#00489c', ruler: '#1f2126', columns: ['#ff8a1f', '#d99a55', '#a8adb8', '#0071eb'] },
-  dark: { ink: '#e4e6ea', edge: '#1a1b1d', block: ['#34353a', '#45474d', '#5d6068'], station: '#7f9ae0', change: ['#e4e6ea', '#1a1b1d'], saved: '#ffe27a', other: '#a6a9b0', fee: '#ffffff', ruler: '#ffffff', columns: ['#ffb340', '#b5854f', '#6c6f78', '#ffffff'] },
+  light: { ink: '#1f2126', edge: '#ffffff', block: ['#dedfe3', '#cdd0d7', '#b7bcc7'], station: '#4a6fd0', rail: 0.62, saved: '#8a5a00', other: '#5b6068', fee: '#00489c', ruler: '#1f2126', columns: ['#ff8a1f', '#d99a55', '#a8adb8', '#0071eb'] },
+  dark: { ink: '#e4e6ea', edge: '#1a1b1d', block: ['#34353a', '#45474d', '#5d6068'], station: '#7f9ae0', rail: 0.58, saved: '#ffe27a', other: '#a6a9b0', fee: '#ffffff', ruler: '#ffffff', columns: ['#ffb340', '#b5854f', '#6c6f78', '#ffffff'] },
 };
 export const ground = (theme: Theme, contrast: boolean): Ground => ({ ...GROUND[theme], ...(contrast ? SHARP[theme] : {}) });
 

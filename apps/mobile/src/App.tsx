@@ -112,7 +112,7 @@ export function App() {
       removeEventListener('popstate', back);
     };
   }, []);
-  const rails = useRef<Rails>({ lines: [], stops: [], joins: [] });
+  const rails = useRef<Rails>({ lines: [], stops: [] });
   const asked = useRef(0);
   const address = (text: string) => new Promise<AddressHit[] | null>((done) => {
     const w = worker.current!, id = ++asked.current;

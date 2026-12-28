@@ -16,9 +16,13 @@ const station = (name: string) => name.replace(/\(.*?\)|[·.\s]/g, '').replace(/
 
 // 1. 선로와 노선 관계
 const USABLE = new Set(['subway', 'rail', 'light_rail', 'monorail', 'construction', 'tram']);
-const ways = new Map<number, number[]>(), routes: { name: string; ways: number[]; stops: number[] }[] = [];
+const ways = new Map<number, number[]>(), wayName = new Map<number, string>(), routes: { name: string; ways: number[]; stops: number[] }[] = [];
 readPbf(pbf, {
-  way(id, refs, tags) { if (USABLE.has(tags.get('railway') ?? '')) ways.set(id, refs); },
+  way(id, refs, tags) {
+    if (!USABLE.has(tags.get('railway') ?? '')) return;
+    ways.set(id, refs);
+    wayName.set(id, tags.get('name:ko') ?? tags.get('name') ?? '');
+  },
   relation(_id, members, tags) {
     const name = tags.get('name:ko') ?? tags.get('name');
     if (tags.get('type') !== 'route' || !name || !['subway', 'light_rail', 'monorail', 'train', 'tram'].includes(tags.get('route') ?? '')) return;
@@ -59,7 +63,7 @@ function platforms(s: number, own: Set<number>, stops: Set<number>): [number, nu
 }
 
 /** 역을 차례로 지나는 선로. 앞 역에서 멈춘 자리에서 이어 가므로 선이 옆 선로로 튀지 않는다. 못 찾은 구간은 곧게 잇는다. */
-function trace(path: number[], own: Set<number>, stops: Set<number>): { at: number[]; shape: number[]; missed: number } {
+function trace(path: number[], own: Set<number>, stops: Set<number>, beside: Beside): { at: number[]; shape: number[]; missed: number } {
   type Step = { nodes: [number, number][]; from: Map<number, number>; joined: boolean };
   const steps: Step[] = [{ nodes: platforms(path[0], own, stops), from: new Map(), joined: false }];
   for (let i = 1; i < path.length; i++) {
@@ -92,14 +96,88 @@ function trace(path: number[], own: Set<number>, stops: Set<number>): { at: numb
     if (!steps[i].joined) { missed++; v = -1; continue; }
     for (let to = steps[i].from.get(v); to !== undefined; to = steps[i].from.get(v)) { v = to; back.push([px[v], py[v]]); }
   }
-  const line = back.reverse(), stopsAt = at.map((k) => back.length - 1 - k).reverse(), keep = new Set(stopsAt);
+  const middle = centre(back.reverse(), at.map((k) => back.length - 1 - k).reverse(), beside);
+  // 정차 위치는 방향마다 승강장의 반대쪽 끝에 있다. 역은 그 가운데에서 가장 가까운 선 위에 둔다.
+  const placed = middle.at.map((k, i) => {
+    const spots = platforms(path[i], own, stops).filter(([, cost]) => !cost).map(([v]) => v);
+    if (!spots.length) return k;
+    const x = spots.reduce((t, v) => t + px[v], 0) / spots.length, y = spots.reduce((t, v) => t + py[v], 0) / spots.length;
+    let best = k;
+    for (let j = Math.max(0, k - 20); j <= Math.min(middle.line.length - 1, k + 20); j++) if (meters(x, y, ...middle.line[j]) < meters(x, y, ...middle.line[best])) best = j;
+    return best;
+  });
+  const line = middle.line.slice(placed[0], placed.at(-1)! + 1), stopsAt = placed.map((k) => k - placed[0]), keep = new Set(stopsAt);
   for (let i = 1; i < stopsAt.length; i++) thin(line, stopsAt[i - 1], stopsAt[i], keep);
   const kept = [...keep].sort((a, b) => a - b), where = new Map(kept.map((k, i) => [k, i]));
   return { at: stopsAt.map((k) => where.get(k)!), shape: kept.flatMap((k) => line[k].map(Math.round)), missed };
 }
-/** 선에서 2m 넘게 벗어나는 점만 남긴다. */
+
+type Point = [number, number];
+/** 가까이 있는 이 노선의 선로 조각들 */
+type Beside = (x: number, y: number) => Iterable<[Point, Point]>;
+function besideOf(own: Set<number>): Beside {
+  const cells = new Map<string, [Point, Point][]>(), size = 100;
+  for (const way of own) {
+    const refs = ways.get(way) ?? [];
+    for (let i = 1; i < refs.length; i++) {
+      const [a, b] = [index.get(refs[i - 1])!, index.get(refs[i])!], piece: [Point, Point] = [[px[a], py[a]], [px[b], py[b]]];
+      for (let x = Math.floor(Math.min(px[a], px[b]) / size); x <= Math.max(px[a], px[b]) / size; x++) for (let y = Math.floor(Math.min(py[a], py[b]) / size); y <= Math.max(py[a], py[b]) / size; y++) {
+        const k = `${x} ${y}`, list = cells.get(k);
+        if (list) list.push(piece); else cells.set(k, [piece]);
+      }
+    }
+  }
+  return function* (x, y) {
+    const cx = Math.floor(x / size), cy = Math.floor(y / size);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) yield* cells.get(`${cx + dx} ${cy + dy}`) ?? [];
+  };
+}
+/** 상행과 하행 선로가 따로 있으면 그 가운데로 옮기고, 꺾인 곳을 둥글린다. */
+function centre(line: Point[], stops: number[], beside: Beside): { line: Point[]; at: number[] } {
+  const STEP = 12, WIDE = 70, points: Point[] = [], at: number[] = [];
+  let next = 0;
+  line.forEach((p, i) => {
+    if (i) {
+      const [ax, ay] = line[i - 1], pieces = Math.max(1, Math.round(meters(ax, ay, ...p) / STEP));
+      for (let k = 1; k < pieces; k++) points.push([ax + ((p[0] - ax) * k) / pieces, ay + ((p[1] - ay) * k) / pieces]);
+    }
+    points.push([...p]);
+    while (stops[next] === i) { at.push(points.length - 1); next++; }
+  });
+  const last = points.length - 1, k = Math.cos((points[0][1] * Math.PI) / 18e6), M = 1.11195;
+  /** 앞뒤를 가우스 무게로 섞는다. 끝에서는 폭을 줄여 끝점을 지킨다. */
+  const soften = (value: (i: number) => number, sigma: number) => points.map((_, i) => {
+    const reach = Math.min(i, last - i, Math.round((3 * sigma) / STEP));
+    let sum = 0, weight = 0;
+    for (let d = -reach; d <= reach; d++) { const w = Math.exp(-((d * STEP) ** 2) / (2 * sigma ** 2)); sum += w * value(i + d); weight += w; }
+    return sum / weight;
+  });
+  const ahead = points.map((_, i): Point => {
+    const a = points[Math.max(0, i - 3)], b = points[Math.min(last, i + 3)], dx = (b[0] - a[0]) * k, dy = b[1] - a[1], size = Math.hypot(dx, dy) || 1;
+    return [dx / size, dy / size];
+  });
+  const gap = points.map(([x, y], i) => {
+    const [tx, ty] = ahead[i];
+    let best = 0;
+    for (const [a, b] of beside(x, y)) {
+      const ax = (a[0] - x) * k * M, ay = (a[1] - y) * M, ux = (b[0] - a[0]) * k * M, uy = (b[1] - a[1]) * M, along = tx * ux + ty * uy;
+      if (Math.abs(along) < 0.85 * Math.hypot(ux, uy)) continue;
+      // 진행 방향에 수직인 선과 만나는 곳
+      const t = -(ax * tx + ay * ty) / along;
+      if (t < 0 || t > 1) continue;
+      const d = (ax + ux * t) * -ty + (ay + uy * t) * tx;
+      if (Math.abs(d) > 2.5 && Math.abs(d) < WIDE && (!best || Math.abs(d) < Math.abs(best))) best = d;
+    }
+    return best / 2;
+  });
+  const shift = soften((i) => gap[i], 50);
+  points.forEach((p, i) => { p[0] -= (ahead[i][1] * shift[i]) / k / M; p[1] += (ahead[i][0] * shift[i]) / M; });
+  const xs = soften((i) => points[i][0], 35), ys = soften((i) => points[i][1], 35);
+  return { line: xs.map((x, i) => [x, ys[i]]), at };
+}
+/** 선에서 1m 넘게 벗어나는 점만 남긴다. */
 function thin(line: [number, number][], a: number, b: number, keep: Set<number>): void {
-  let worst = 2, pick = -1;
+  let worst = 1, pick = -1;
   const [ax, ay] = line[a], k = Math.cos((ay * Math.PI) / 18e6), ux = (line[b][0] - ax) * k, uy = line[b][1] - ay, size = ux * ux + uy * uy;
   for (let i = a + 1; i < b; i++) {
     const vx = (line[i][0] - ax) * k, vy = line[i][1] - ay, t = size ? Math.max(0, Math.min(1, (vx * ux + vy * uy) / size)) : 0, d = Math.hypot(vx - t * ux, vy - t * uy) * 1.11195;
@@ -123,8 +201,10 @@ for (let run = 0; run < net.runLine.length; run++) {
 const lines = links.flatMap((near, i) => {
   if (!near.size) return [];
   const name = net.lines[i], mine = routes.filter((r) => r.name.startsWith(plain(name)));
-  const own = new Set(mine.flatMap((r) => r.ways)), stops = new Set(mine.flatMap((r) => r.stops.flatMap((s) => index.get(s) ?? [])));
-  const used = new Set<string>(), key = (a: number, b: number) => `${Math.min(a, b)} ${Math.max(a, b)}`, paths: { stops: number[]; at: number[]; shape: number[] }[] = [];
+  // 노선 관계가 없으면 이름이 같은 선로를 쓴다.
+  const own = new Set(mine.length ? mine.flatMap((r) => r.ways) : [...wayName].flatMap(([way, called]) => (called && plain(name).endsWith(called) ? [way] : []))), stops = new Set(mine.flatMap((r) => r.stops.flatMap((s) => index.get(s) ?? [])));
+  const beside = besideOf(own), used = new Set<string>(), key = (a: number, b: number) => `${Math.min(a, b)} ${Math.max(a, b)}`, paths: { stops: number[]; at: number[]; shape: number[] }[] = [];
+  const off: number[] = [];
   let hops = 0, missed = 0, far = 0, longest = 0, straight = 0, long = 0;
   // 끝역과 갈림역에서 먼저 출발하고, 남은 고리는 아무 역에서나 출발한다.
   for (const start of [...near.keys()].sort((a, b) => +(near.get(a)!.size === 2) - +(near.get(b)!.size === 2))) for (const first of near.get(start)!) {
@@ -136,7 +216,7 @@ const lines = links.flatMap((near, i) => {
       const here: number = to, next: number[] = near.get(here)!.size === 2 ? [...near.get(here)!].filter((s) => !used.has(key(here, s))) : [];
       [from, to] = [here, next[0]];
     }
-    const t = trace(path, own, stops);
+    const t = trace(path, own, stops, beside);
     hops += path.length - 1; missed += t.missed;
     path.forEach((s, k) => {
       far = Math.max(far, meters(X[s], Y[s], t.shape[2 * t.at[k]], t.shape[2 * t.at[k] + 1]));
@@ -148,11 +228,17 @@ const lines = links.flatMap((near, i) => {
       if (m / direct > longest) longest = m / direct;
       if (m > direct * 1.6 + 300) console.log(`  돌아감: ${name} ${NAME[path[k - 1]]}-${NAME[s]} ${Math.round(m)}m, 직선 ${Math.round(direct)}m`);
     });
-    // 좌표는 앞 점과의 차이로 적는다.
     const { shape } = t;
+    // 그린 선에서 가장 가까운 선로까지의 거리
+    for (let k = 0; k < shape.length; k += 2) off.push(Math.min(200, ...[...beside(shape[k], shape[k + 1])].map(([a, b]) => {
+      const c = Math.cos((a[1] * Math.PI) / 18e6), ux = (b[0] - a[0]) * c, uy = b[1] - a[1], vx = (shape[k] - a[0]) * c, vy = shape[k + 1] - a[1], u = Math.max(0, Math.min(1, (vx * ux + vy * uy) / (ux * ux + uy * uy || 1)));
+      return Math.hypot(vx - u * ux, vy - u * uy) * 1.11195;
+    })));
+    // 좌표는 앞 점과의 차이로 적는다.
     paths.push({ stops: path.flatMap((s) => [X[s], Y[s]]), at: t.at, shape: shape.map((v, k) => (k < 2 ? v : v - shape[k - 2])) });
   }
-  console.log(`${name}: ${hops}구간, 못 찾음 ${missed}, 역에서 선까지 최대 ${Math.round(far)}m, 직선의 ${(long / straight).toFixed(2)}배(최대 ${longest.toFixed(2)}), 정차 위치 ${stops.size}`);
+  off.sort((a, b) => a - b);
+  console.log(`${name}: 선로까지 중간 ${off[off.length >> 1].toFixed(0)}m, 95% ${off[Math.floor(off.length * 0.95)].toFixed(0)}m, 최대 ${off.at(-1)!.toFixed(0)}m, ${hops}구간, 못 찾음 ${missed}, 역에서 선까지 최대 ${Math.round(far)}m, 직선의 ${(long / straight).toFixed(2)}배(최대 ${longest.toFixed(2)}), 정차 위치 ${stops.size}`);
   return [{ line: name, paths }];
 });
 // 이름은 좌표로 찾는다.
