@@ -1,5 +1,6 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as GlMap } from 'maplibre-gl';
 import type { Found } from './protocol';
+import { tone, type Theme } from './theme';
 
 const VERTEX = `#version 300 es
 layout(location=0) in vec2 corner;
@@ -39,6 +40,7 @@ uniform vec3 u_color;
 uniform float u_now;
 uniform float u_tail;
 uniform float u_rest;
+uniform bool u_light;
 in float v_time;
 in float v_side;
 in float v_rank;
@@ -48,10 +50,11 @@ void main() {
   if (age < 0.0) discard;
   float edge = 1.0 - v_side * v_side;
   float front = exp(-age / u_tail);
-  color = vec4(u_color * edge * (front * 0.85 + u_rest * (0.25 + v_rank)), 1.0);
+  float strength = edge * (front * 0.85 + u_rest * (0.25 + v_rank));
+  color = vec4(u_light ? 1.0 - (1.0 - u_color) * min(strength, 1.0) : u_color * strength, 1.0);
 }`;
 
-/** 사람마다 다른 색의 빛을 도착시간 순서로 그린다. 빛을 더하므로 겹친 곳은 흰색에 가까워진다. */
+/** 사람마다 다른 색을 도착시간 순서로 그린다. 어두운 지도에서는 빛을 더해 겹친 곳이 희어지고, 밝은 지도에서는 물감처럼 곱해 겹친 곳이 진해진다. */
 export class WaveLayer implements CustomLayerInterface {
   readonly id = 'wave';
   readonly type = 'custom' as const;
@@ -59,7 +62,8 @@ export class WaveLayer implements CustomLayerInterface {
   private map!: GlMap;
   private program!: WebGLProgram;
   private corner!: WebGLBuffer;
-  private people: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number; color: number[] }[] = [];
+  private people: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number; color: string }[] = [];
+  private theme: Theme = 'dark';
   private anchor: [number, number] = [0, 0];
   private until = 1;
   now = 0;
@@ -104,9 +108,13 @@ export class WaveLayer implements CustomLayerInterface {
       gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16);
       gl.vertexAttribDivisor(2, 1);
       gl.bindVertexArray(null);
-      const c = parseInt(colors[i].slice(1), 16);
-      return { vao, buffer, count: data.length / 7, color: [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255] };
+      return { vao, buffer, count: data.length / 7, color: colors[i] };
     });
+  }
+
+  paint(theme: Theme): void {
+    this.theme = theme;
+    this.map?.triggerRepaint();
   }
 
   clear(): void {
@@ -136,9 +144,12 @@ export class WaveLayer implements CustomLayerInterface {
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    const light = this.theme === 'light';
+    gl.uniform1i(at('u_light'), +light);
+    if (light) gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE); else gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     for (const p of this.people) {
-      gl.uniform3fv(at('u_color'), p.color);
+      const c = parseInt(tone(p.color, this.theme).slice(1), 16);
+      gl.uniform3f(at('u_color'), (c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
       gl.bindVertexArray(p.vao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.count);
     }

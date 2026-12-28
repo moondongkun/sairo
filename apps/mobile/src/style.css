@@ -1,7 +1,9 @@
-/* 색 이름은 iOS의 의미 색을 따른다. 지도는 빛이 보이도록 언제나 밤이다. */
+/* 색 이름은 iOS의 의미 색을 따른다. 테마는 App이 html에 dark를 붙여 바꾸고, 지도 색은 theme.ts에 있다. */
 :root {
-  color-scheme: light dark;
-  --night: #0e1626;
+  color-scheme: light;
+  --map: #f0f0ed;
+  --lift: 0 1px 3px rgba(0, 0, 0, 0.12), 0 4px 16px rgba(0, 0, 0, 0.12);
+  --float: rgba(255, 255, 255, 0.96);
   --sheet: rgba(242, 242, 247, 0.94);
   --page: #f2f2f7;
   --group: #ffffff;
@@ -18,33 +20,33 @@
   font: 17px/1.3 -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, 'Noto Sans KR', sans-serif;
   letter-spacing: -0.022em;
   color: var(--label);
-  background: var(--night);
+  background: var(--map);
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --sheet: rgba(28, 28, 30, 0.78);
-    --page: #000000;
-    --group: rgba(118, 118, 128, 0.24);
-    --fill: rgba(118, 118, 128, 0.28);
-    --thumb: #636366;
-    --label: #ffffff;
-    --second: #a5a5ad;
-    --line: rgba(130, 130, 140, 0.36);
-    --tint: #4aa8ff;
-    --button: #0071eb;
-    --green: #30d158;
-    --red: #ff6961;
-  }
+:root.dark {
+  color-scheme: dark;
+  --map: #222326;
+  --lift: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --float: rgba(38, 38, 41, 0.86);
+  --sheet: rgba(28, 28, 30, 0.78);
+  --page: #000000;
+  --group: rgba(118, 118, 128, 0.24);
+  --fill: rgba(118, 118, 128, 0.28);
+  --thumb: #636366;
+  --label: #ffffff;
+  --second: #a5a5ad;
+  --line: rgba(130, 130, 140, 0.36);
+  --tint: #4aa8ff;
+  --button: #0071eb;
+  --green: #30d158;
+  --red: #ff6961;
 }
 /* 고대비: 불투명한 바탕, 진한 글자, 눈에 보이는 테두리 */
 .contrast {
-  --sheet: #ffffff; --page: #ffffff; --group: #ffffff; --fill: #ececf0; --second: #333338; --line: #55555c; --tint: #003a80; --button: #00489c; --red: #8c000e; --amber: #a85800; --green: #156b2c; --edge: 1.5px solid #55555c;
+  --float: #ffffff; --sheet: #ffffff; --page: #ffffff; --group: #ffffff; --fill: #ececf0; --second: #333338; --line: #55555c; --tint: #003a80; --button: #00489c; --red: #8c000e; --amber: #a85800; --green: #156b2c; --edge: 1.5px solid #55555c;
 }
-@media (prefers-color-scheme: dark) {
-  .contrast { --sheet: #000000; --page: #000000; --group: #000000; --fill: #26262a; --thumb: #55555c; --second: #e2e2e8; --line: #a0a0a8; --tint: #9ccfff; --button: #00489c; --red: #ffaba6; --amber: #ffb340; --green: #1f8a3c; --edge: 1.5px solid #a0a0a8; }
-}
+.dark.contrast { --float: #000000; --sheet: #000000; --page: #000000; --group: #000000; --fill: #26262a; --thumb: #55555c; --second: #e2e2e8; --line: #a0a0a8; --tint: #9ccfff; --button: #00489c; --red: #ffaba6; --amber: #ffb340; --green: #1f8a3c; --edge: 1.5px solid #a0a0a8; }
 @media (prefers-reduced-transparency: reduce) { :root { --sheet: var(--page); } }
 
 * { box-sizing: border-box; }
@@ -59,35 +61,37 @@ a { color: inherit; text-decoration: none; }
 .icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 지도 위 표시 */
-.map { position: fixed !important; inset: 0; background: var(--night); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.map { position: fixed !important; inset: 0; background: var(--map); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .maplibregl-ctrl-top-left { top: calc(62px + env(safe-area-inset-top)); left: 4px; transition: top 0.2s; }
 .chipped .maplibregl-ctrl-top-left { top: calc(110px + env(safe-area-inset-top)); }
 .bare .maplibregl-ctrl-top-left { top: env(safe-area-inset-top); }
 .maplibregl-ctrl-attrib { font-size: 10px !important; letter-spacing: -0.03em; }
 /* 출처를 접으면 단추만 남는다. 축척은 지도를 움직일 때와 거리를 잴 때만 보인다. */
-.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: rgba(14, 22, 38, 0.6); }
-.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button { filter: invert(1); opacity: 0.75; }
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) { background: var(--float); }
+.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button { opacity: 0.75; }
+.dark .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button { filter: invert(1); }
 .maplibregl-ctrl-scale { opacity: 0; transition: opacity 0.25s; }
 .moving .maplibregl-ctrl-scale, .measuring .maplibregl-ctrl-scale { opacity: 1; }
-.maplibregl-ctrl-scale { background: none !important; border-color: #93a7c4 !important; color: #c9d6ea; font-size: 11px !important; }
+.maplibregl-ctrl-scale { background: none !important; border-color: var(--second) !important; color: var(--second); font-size: 11px !important; }
 .pin div { width: 30px; height: 30px; border: 4px solid #fff; border-radius: 50% 50% 50% 0; background: var(--button); transform: rotate(-45deg); transform-origin: 50% 50%; margin-bottom: 7px; animation: drop 0.28s cubic-bezier(.2,.8,.2,1); }
 .pin { pointer-events: none; }
 @keyframes drop { from { opacity: 0; translate: 0 -22px; } }
 .me { width: 20px; height: 20px; border-radius: 50%; border: 3px solid #fff; background: #0a84ff; outline: 10px solid rgba(10, 132, 255, 0.25); pointer-events: none; }
+.start, .pin div, .aim, .me { box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
 .start { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; }
 /* 끌 수 있는 점은 손가락으로 잡기 쉽게 투명한 테두리로 키운다. */
-.start b { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); padding: 3px 8px; border-radius: 10px; font-size: 13px; line-height: 1.2; white-space: nowrap; color: #fff; background: rgba(14, 22, 38, 0.85); pointer-events: none; }
+.start b { position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); padding: 3px 8px; border-radius: 10px; font-size: 13px; line-height: 1.2; white-space: nowrap; color: var(--label); background: var(--float); pointer-events: none; }
 .start.movable { width: 26px; height: 26px; border-width: 4px; cursor: grab; touch-action: none; }
 .start.movable::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
-.pulse { width: 28px; height: 28px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, #fff 0 18%, rgba(255, 255, 255, 0.55) 30%, transparent 70%); animation: pulse 1.2s ease-out both; }
+.pulse { width: 28px; height: 28px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, var(--label) 0 18%, transparent 70%); animation: pulse 1.2s ease-out both; }
 @keyframes pulse { from { transform: scale(0.4); opacity: 1; } to { transform: scale(9); opacity: 0; } }
 .meeting { padding: 7px 14px; border-radius: 18px; background: #fff; color: #000; font-weight: 600; font-size: 16px; }
 .clock { position: fixed; inset: auto 0 calc(48px + env(safe-area-inset-bottom)); text-align: center; color: #fff; pointer-events: none; text-shadow: 0 0 16px var(--night), 0 0 4px var(--night); }
 .clock strong { display: block; font-size: 64px; line-height: 1.1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.clock button { display: block; margin: 12px auto 0; padding: 0 22px; border-radius: 24px; color: #fff; background: rgba(120, 120, 128, 0.42); pointer-events: auto; text-shadow: none; }
+.clock button { display: block; margin: 12px auto 0; padding: 0 22px; border-radius: 24px; color: var(--label); background: var(--float); box-shadow: var(--lift); pointer-events: auto; text-shadow: none; }
 .aim { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border: 4px solid #fff; border-radius: 50%; pointer-events: none; }
 /* 지도 위에 뜨는 유리 단추 */
-.controls, .menu, .top button, .toast { background: var(--sheet); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); }
+.controls, .menu, .top button, .toast { background: var(--float); box-shadow: var(--lift); -webkit-backdrop-filter: blur(24px) saturate(1.8); backdrop-filter: blur(24px) saturate(1.8); }
 .top { position: fixed; top: calc(8px + env(safe-area-inset-top)); left: 8px; right: 8px; display: grid; gap: 8px; pointer-events: none; }
 .top button { pointer-events: auto; }
 .find { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-radius: 24px; text-align: left; color: var(--second); }
@@ -114,7 +118,7 @@ a { color: inherit; text-decoration: none; }
 .panel {
   position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom)); max-height: 68dvh; overflow: auto; overscroll-behavior: contain; scrollbar-width: none;
   display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; gap: 14px; padding: 22px 16px 16px;
-  background: var(--sheet); border-radius: 34px;
+  background: var(--sheet); border-radius: 34px; box-shadow: var(--lift);
   -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8);
 }
 /* 손잡이와 제목을 잡고 끌면 시트가 오르내린다. */

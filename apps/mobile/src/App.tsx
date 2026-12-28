@@ -1,5 +1,6 @@
 import type { AddressHit, Goal, Place } from '@sairo/engine';
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { Guide } from './Guide';
 import { Icon, type IconName } from './Icon';
 import { feeFor, loadParking, lotsNear, opening, today, won, type Lot } from './parking';
@@ -10,14 +11,18 @@ import { loadSaved, loadSettings, removeSpot, saveSettings, saveSpot } from './s
 import { CATEGORY, Scene, type Category, type Padding, type Seen } from './scene';
 import { LineTag, Rides } from './Rides';
 import { Search } from './Search';
+import { COLORS, ground, tone, type Theme } from './theme';
 
-const COLORS = ['#ff6a5c', '#3fb4ff', '#ffc53d', '#3fdc9f', '#b18bff', '#ff8fd2'];
 const REASON = { best: '추천', lively: '놀거리 많음', next: '' };
 const MODE: Record<Travel, string> = { transit: '대중교통', car: '자동차', walk: '걷기' };
 const GOALS: Record<Goal, { label: string; text: string }> = {
   fair: { label: '공평하게', text: '가장 오래 걸리는 사람의 시간을 줄여요.' },
   quick: { label: '빠르게', text: '모두의 이동시간을 합쳐서 줄여요. 한 사람은 더 걸릴 수 있어요.' },
 };
+/** 기기의 어두운 모드 */
+const NIGHT = matchMedia('(prefers-color-scheme: dark)');
+const watchNight = (changed: () => void) => { NIGHT.addEventListener('change', changed); return () => NIGHT.removeEventListener('change', changed); };
+
 type View = 'edit' | 'search' | 'pick' | 'playing' | 'result' | 'place' | 'way' | 'guide' | 'parking' | 'near' | 'measure' | 'settings' | 'help';
 /** 지도 위에 검색창과 단추를 띄우는 화면 */
 const OPEN: View[] = ['edit', 'result', 'place', 'way', 'parking', 'near'];
@@ -63,6 +68,7 @@ export function App() {
   const scene = useRef<Scene | null>(null), worker = useRef<Worker | null>(null), request = useRef(0), wayRequest = useRef(0);
   const [scened, setScened] = useState(false);
   const colors = people.map((p) => p.color);
+  const night = useSyncExternalStore(watchNight, () => NIGHT.matches), theme: Theme = settings.theme === 'system' ? (night ? 'dark' : 'light') : settings.theme;
   /** 뒤로 가면 돌아갈 화면들. 브라우저 기록마다 몇 번째 화면인지 적어 두어, 여러 칸을 한 번에 돌아가도 어긋나지 않는다. */
   const stack = useRef<{ view: View; low: boolean }[]>([]);
   /** 출발지가 모두 보이게 지도를 다시 맞출지. 사람이 지도를 움직인 뒤에는 그대로 둔다. */
@@ -70,7 +76,7 @@ export function App() {
 
   useEffect(() => {
     let gone = false;
-    void Scene.create(mapBox.current!).then((s) => {
+    void Scene.create(mapBox.current!, theme, settings.contrast).then((s) => {
       if (gone) s.destroy();
       else { scene.current = s; setScened(true); }
     });
@@ -207,7 +213,12 @@ export function App() {
   useEffect(() => { if (scened) scene.current?.setSaved(saved); }, [scened, saved]);
   useEffect(() => { if (scened) scene.current?.setRuler(view === 'measure' ? ruler : []); }, [scened, view, ruler]);
   useLayoutEffect(() => { document.documentElement.classList.toggle('contrast', settings.contrast); }, [settings.contrast]);
-  useEffect(() => { if (scened) scene.current?.setContrast(settings.contrast); }, [scened, settings.contrast]);
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground(theme, settings.contrast).land);
+    if (Capacitor.isNativePlatform()) void SystemBars.setStyle({ style: theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+  }, [theme, settings.contrast]);
+  useEffect(() => { if (scened) scene.current?.setTheme(theme, settings.contrast); }, [scened, theme, settings.contrast]);
   const change = (next: typeof settings) => { saveSettings(next); setSettings(next); };
   const tilt = () => {
     void scene.current?.tilt(!three);
@@ -404,7 +415,7 @@ export function App() {
             {chips && (
               <div className="chips" role="group" aria-label="주변 보기">
                 {(Object.keys(CATEGORY) as Category[]).map((c) => (
-                  <button key={c} aria-pressed={category === c} onClick={() => showNear(c)}><i style={{ background: CATEGORY[c].color }} />{CATEGORY[c].label}</button>
+                  <button key={c} aria-pressed={category === c} onClick={() => showNear(c)}><i style={{ background: CATEGORY[c].color[theme] }} />{CATEGORY[c].label}</button>
                 ))}
               </div>
             )}
@@ -427,7 +438,7 @@ export function App() {
           )}
         </>
       )}
-      {view === 'pick' && <div className="aim" style={{ background: aim === 'start' ? people[active].color : route.color }} />}
+      {view === 'pick' && <div className="aim" style={{ background: tone(aim === 'start' ? people[active].color : route.color, theme) }} />}
       {toast && <p className="toast" role="status">{toast}</p>}
 
       <main ref={panel} className={`panel ${view}${low ? ' low' : ''}`} hidden={['search', 'playing', 'settings', 'help'].includes(view)}>
@@ -441,7 +452,7 @@ export function App() {
                     {people.map((p, i) => (
                       <li key={p.color}>
                         <button className="where" disabled={!places} onClick={() => { setActive(i); search('start'); }}>
-                          <i data-n={i + 1} style={{ background: p.color }} />
+                          <i data-n={i + 1} style={{ background: tone(p.color, theme) }} />
                           <span className={p.spot || p.name.trim() ? '' : 'empty'}>{p.name.trim() || p.spot?.label || '출발지 입력'}{p.name.trim() && <small>{p.spot?.label ?? '출발지 입력'}</small>}</span>
                         </button>
                         <button className="mode" aria-label={`이동수단 ${MODE[p.mode]}, 눌러서 바꾸기`} onClick={() => setPeople(people.map((q, j) => (j === i ? { ...q, mode: q.mode === 'car' ? 'transit' : 'car' } : q)))}><Icon name={p.mode} />{MODE[p.mode]}</button>
@@ -516,7 +527,7 @@ export function App() {
                 {choiceSpot && route.to && sameSpot(route.to, choiceSpot) && goers.length > 1 && (
                   <div className="whose" role="group" aria-label="누구의 길인지">
                     {goers.map((p) => (
-                      <button key={p.color} aria-pressed={p.color === route.color} onClick={() => { setRoute({ from: p.spot, to: route.to, color: p.color }); setTravel(p.mode); }}><i style={{ background: p.color }} />{called(p)}</button>
+                      <button key={p.color} aria-pressed={p.color === route.color} onClick={() => { setRoute({ from: p.spot, to: route.to, color: p.color }); setTravel(p.mode); }}><i style={{ background: tone(p.color, theme) }} />{called(p)}</button>
                     ))}
                   </div>
                 )}
@@ -647,13 +658,13 @@ export function App() {
                     <li key={p.color}>
                       <button aria-label={`${p.name.trim() ? `${p.name.trim()}, ` : ''}${p.spot!.label}에서 가는 길 보기, ${duration(choice.minutes[i])}`} onClick={() => startWay(choiceSpot, p)}>
                         <div>
-                          <em data-n={i + 1} style={{ background: p.color }} />
+                          <em data-n={i + 1} style={{ background: tone(p.color, theme) }} />
                           <span>{called(p)}</span>
                           <small>{p.mode === 'car' ? '자동차' : choice.rides[i].length ? <Rides rides={choice.rides[i]} /> : '걷기'}</small>
                         </div>
                         <b>{duration(choice.minutes[i])}</b>
                         <Icon name="next" />
-                        <i style={{ background: p.color, width: `${Math.max(2, (choice.minutes[i] / Math.max(...choice.minutes)) * 100)}%` }} />
+                        <i style={{ background: tone(p.color, theme), width: `${Math.max(2, (choice.minutes[i] / Math.max(...choice.minutes)) * 100)}%` }} />
                       </button>
                     </li>
                   ))}
@@ -674,7 +685,7 @@ export function App() {
           </>
         )}
       </main>
-      {view === 'search' && places && <Search key={aim} places={places} color={aim === 'start' ? people[active].color : undefined} label={{ start: '출발지', from: '출발지', to: '도착지', look: '장소' }[aim]} choose={choose} address={address} {...(aim === 'start' && { who: people[active].name, placed: !!people[active].spot, rename: (n: string) => setPeople(people.map((p, i) => (i === active ? { ...p, name: n } : p))) })} pick={aim === 'look' ? undefined : pick} />}
+      {view === 'search' && places && <Search key={aim} places={places} color={aim === 'start' ? tone(people[active].color, theme) : undefined} label={{ start: '출발지', from: '출발지', to: '도착지', look: '장소' }[aim]} choose={choose} address={address} {...(aim === 'start' && { who: people[active].name, placed: !!people[active].spot, rename: (n: string) => setPeople(people.map((p, i) => (i === active ? { ...p, name: n } : p))) })} pick={aim === 'look' ? undefined : pick} />}
       {view === 'settings' && <SettingsPage settings={settings} change={change} help={() => open('help')} />}
       {view === 'help' && <Help />}
     </>

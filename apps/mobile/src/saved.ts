@@ -1,4 +1,5 @@
 import type { Spot } from './protocol';
+import type { Theme } from './theme';
 
 /** 사람이 이름을 붙여 저장한 정확한 위치. 기기 안(localStorage)에만 둔다. */
 const KEY = 'sairo.saved';
@@ -45,14 +46,14 @@ export function addRecent({ label, lon, lat }: Spot): void {
 export const clearRecent = () => localStorage.removeItem(RECENT);
 
 /** 추천과 지도의 설정 */
-export interface Settings { lively: boolean; reviews: boolean; rails: boolean; contrast: boolean }
+export interface Settings { lively: boolean; reviews: boolean; rails: boolean; contrast: boolean; /** 'system'은 기기 설정을 따른다 */ theme: 'system' | Theme }
 const SETTINGS = 'sairo.settings', // 기기에서 대비 높이기를 켰으면 처음부터 고대비로 시작한다.
-  DEFAULTS: Settings = { lively: true, reviews: true, rails: false, contrast: matchMedia('(prefers-contrast: more)').matches };
+  DEFAULTS: Settings = { lively: true, reviews: true, rails: false, contrast: matchMedia('(prefers-contrast: more)').matches, theme: 'system' };
 export function loadSettings(): Settings {
   try {
     const kept = JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Record<string, unknown>;
-    const on = (key: keyof Settings) => (typeof kept?.[key] === 'boolean' ? (kept[key] as boolean) : DEFAULTS[key]);
-    return { lively: on('lively'), reviews: on('reviews'), rails: on('rails'), contrast: on('contrast') };
+    const on = (key: 'lively' | 'reviews' | 'rails' | 'contrast') => (typeof kept?.[key] === 'boolean' ? (kept[key] as boolean) : DEFAULTS[key]);
+    return { lively: on('lively'), reviews: on('reviews'), rails: on('rails'), contrast: on('contrast'), theme: kept?.theme === 'light' || kept?.theme === 'dark' ? kept.theme : 'system' };
   } catch {
     return DEFAULTS;
   }

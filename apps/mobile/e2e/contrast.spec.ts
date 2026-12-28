@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { choose, find, open } from './helpers';
 
-/** 화면에 보이는 글자의 대비를 재서 기준보다 낮은 것을 돌려준다. 시트 뒤는 밤 지도로 본다. */
+/** 화면에 보이는 글자의 대비를 재서 기준보다 낮은 것을 돌려준다. 시트 뒤는 그 테마의 지도 색으로 본다. */
 const weak = (page: Page, least: number) => page.evaluate((least) => {
   type C = [number, number, number, number];
   const parse = (c: string): C => { const n = c.match(/[\d.]+/g)!.map(Number); return [n[0], n[1], n[2], n[3] ?? 1]; };
   const over = (a: C, b: C): C => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1) as C;
   const light = (c: C) => [0.2126, 0.7152, 0.0722].reduce((s, w, i) => { const v = c[i] / 255; return s + w * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0);
+  const map = parse(getComputedStyle(document.querySelector('.map')!).backgroundColor);
   const out: string[] = [];
   for (const el of document.querySelectorAll<HTMLElement>('#root *')) {
     const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent!.trim()).join('');
@@ -14,7 +15,7 @@ const weak = (page: Page, least: number) => page.evaluate((least) => {
     if (!text || el.closest('.map, svg, :disabled') || !el.checkVisibility() || parseFloat(style.fontSize) === 0) continue;
     const layers: C[] = [];
     for (let p: HTMLElement | null = el; p && p.id !== 'root'; p = p.parentElement) layers.push(parse(getComputedStyle(p).backgroundColor));
-    const back = layers.reverse().reduce((under, c) => over(c, under), [14, 22, 38, 1] as C);
+    const back = layers.reverse().reduce((under, c) => over(c, under), map);
     const [a, b] = [light(over(parse(style.color), back)), light(back)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
     if (ratio < least) out.push(`${text.slice(0, 20)} ${ratio.toFixed(2)}`);
   }
