@@ -12,7 +12,7 @@ import { LineTag, Rides } from './Rides';
 import { Search } from './Search';
 
 const COLORS = ['#ff6a5c', '#3fb4ff', '#ffc53d', '#3fdc9f', '#b18bff', '#ff8fd2'];
-const REASON = { best: '추천', lively: '놀거리가 더 많아요', next: '' };
+const REASON = { best: '추천', lively: '놀거리 많음', next: '' };
 const MODE: Record<Travel, string> = { transit: '대중교통', car: '자동차', walk: '걷기' };
 const GOALS: Record<Goal, { label: string; text: string }> = {
   fair: { label: '공평하게', text: '가장 오래 걸리는 사람의 시간을 줄여요.' },
@@ -23,13 +23,15 @@ type View = 'edit' | 'search' | 'pick' | 'playing' | 'result' | 'place' | 'way' 
 const OPEN: View[] = ['edit', 'result', 'place', 'way', 'parking', 'near'];
 /** 검색하거나 지도에서 고른 곳을 어디에 쓸지 */
 type Aim = 'start' | 'from' | 'to' | 'look';
-interface Person { color: string; spot: Spot | null; mode: Mode }
+interface Person { color: string; /** 붙이지 않으면 빈 글자 */ name: string; spot: Spot | null; mode: Mode }
+/** 이름이 없으면 출발지로 부른다. */
+const called = (p: Person) => p.name.trim() || p.spot?.label || '';
 interface Route { from: Spot | null; to: Spot | null; color: string }
 const phone = () => innerWidth < 800;
 
 export function App() {
   const [view, setView] = useState<View>('edit');
-  const [people, setPeople] = useState<Person[]>(COLORS.slice(0, 2).map((color) => ({ color, spot: null, mode: 'transit' })));
+  const [people, setPeople] = useState<Person[]>(COLORS.slice(0, 2).map((color) => ({ color, name: '', spot: null, mode: 'transit' })));
   const [active, setActive] = useState(0);
   const [aim, setAim] = useState<Aim>('start');
   const [goal, setGoal] = useState<Goal>('fair');
@@ -322,7 +324,7 @@ export function App() {
     const empty = people.findIndex((p) => !p.spot), full = empty < 0 && people.length === COLORS.length;
     const index = empty >= 0 ? empty : full ? active : people.length;
     const { label, lon, lat } = spot, next = { label, lon, lat };
-    setPeople(index === people.length ? [...people, { color: COLORS.find((c) => !colors.includes(c))!, spot: next, mode: 'transit' }] : people.map((p, i) => (i === index ? { ...p, spot: next } : p)));
+    setPeople(index === people.length ? [...people, { color: COLORS.find((c) => !colors.includes(c))!, name: '', spot: next, mode: 'transit' }] : people.map((p, i) => (i === index ? { ...p, spot: next } : p)));
     setToast(`${label}에서 출발하는 것으로 넣었어요`);
     goHome();
   };
@@ -429,7 +431,7 @@ export function App() {
       <main ref={panel} className={`panel ${view}${low ? ' low' : ''}`} hidden={['search', 'playing', 'settings', 'help'].includes(view)}>
         {view === 'edit' && (
           <>
-            {grip('어디서 출발하나요?', low && <p>{people.filter((p) => p.spot).map((p) => p.spot!.label).join(', ') || '지도를 길게 눌러 출발지를 고를 수 있어요'}</p>)}
+            {grip('어디서 출발하나요?', low && <p>{goers.map(called).join(', ') || '지도를 길게 눌러 출발지를 고를 수 있어요'}</p>)}
             {!low && (
               <>
                 <div className="group">
@@ -438,17 +440,17 @@ export function App() {
                       <li key={p.color}>
                         <button className="where" disabled={!places} onClick={() => { setActive(i); search('start'); }}>
                           <i data-n={i + 1} style={{ background: p.color }} />
-                          <span className={p.spot ? '' : 'empty'}>{p.spot?.label ?? '출발지 입력'}</span>
+                          <span className={p.spot || p.name.trim() ? '' : 'empty'}>{p.name.trim() || p.spot?.label || '출발지 입력'}{p.name.trim() && <small>{p.spot?.label ?? '출발지 입력'}</small>}</span>
                         </button>
                         <button className="mode" aria-label={`이동수단 ${MODE[p.mode]}, 눌러서 바꾸기`} onClick={() => setPeople(people.map((q, j) => (j === i ? { ...q, mode: q.mode === 'car' ? 'transit' : 'car' } : q)))}><Icon name={p.mode} />{MODE[p.mode]}</button>
                         {people.length > 2 && (
-                          <button className="remove" aria-label={`${p.spot?.label ?? '빈 출발지'} 빼기`} onClick={() => setPeople(people.filter((_, j) => j !== i))}><Icon name="minus" /></button>
+                          <button className="remove" aria-label={`${called(p) || '빈 출발지'} 빼기`} onClick={() => setPeople(people.filter((_, j) => j !== i))}><Icon name="minus" /></button>
                         )}
                       </li>
                     ))}
                   </ul>
                   {people.length < COLORS.length && (
-                    <button className="add" onClick={() => setPeople([...people, { color: COLORS.find((c) => !colors.includes(c))!, spot: null, mode: 'transit' }])}><Icon name="plus" />사람 추가</button>
+                    <button className="add" onClick={() => setPeople([...people, { color: COLORS.find((c) => !colors.includes(c))!, name: '', spot: null, mode: 'transit' }])}><Icon name="plus" />사람 추가</button>
                   )}
                 </div>
                 <div className="choice">
@@ -512,7 +514,7 @@ export function App() {
                 {choiceSpot && route.to && sameSpot(route.to, choiceSpot) && goers.length > 1 && (
                   <div className="whose" role="group" aria-label="누구의 길인지">
                     {goers.map((p) => (
-                      <button key={p.color} aria-pressed={p.color === route.color} onClick={() => { setRoute({ from: p.spot, to: route.to, color: p.color }); setTravel(p.mode); }}><i style={{ background: p.color }} />{p.spot!.label}</button>
+                      <button key={p.color} aria-pressed={p.color === route.color} onClick={() => { setRoute({ from: p.spot, to: route.to, color: p.color }); setTravel(p.mode); }}><i style={{ background: p.color }} />{called(p)}</button>
                     ))}
                   </div>
                 )}
@@ -624,7 +626,7 @@ export function App() {
           <>
             {grip(choice.name, (
               <>
-                <p>가장 오래 걸리는 사람이 {duration(Math.max(...choice.minutes))}</p>
+                {low && <p>가장 오래 걸리는 사람이 {duration(Math.max(...choice.minutes))}</p>}
                 {choice.hot !== undefined && fun(choice.hot) && <p className="fun">{fun(choice.hot)}</p>}
               </>
             ), true)}
@@ -634,19 +636,21 @@ export function App() {
                   {found.options.map((o, i) => (
                     <button key={o.name} aria-pressed={i === option} onClick={() => setOption(i)}>
                       {o.name}
-                      <small>최대 {duration(Math.max(...o.minutes))}</small>
-                      {REASON[o.reason] && <small>{REASON[o.reason]}</small>}
+                      <small>최대 {duration(Math.max(...o.minutes))}{REASON[o.reason] && `, ${REASON[o.reason]}`}</small>
                     </button>
                   ))}
                 </div>
                 <ul className="times group">
                   {people.map((p, i) => (
                     <li key={p.color}>
-                      <button aria-label={`${p.spot!.label}에서 가는 길 보기, ${duration(choice.minutes[i])}`} onClick={() => startWay(choiceSpot, p)}>
-                        <span><em data-n={i + 1} style={{ background: p.color }} />{p.spot!.label}</span>
+                      <button aria-label={`${p.name.trim() ? `${p.name.trim()}, ` : ''}${p.spot!.label}에서 가는 길 보기, ${duration(choice.minutes[i])}`} onClick={() => startWay(choiceSpot, p)}>
+                        <div>
+                          <em data-n={i + 1} style={{ background: p.color }} />
+                          <span>{called(p)}</span>
+                          <small>{p.mode === 'car' ? '자동차' : choice.rides[i].length ? <Rides rides={choice.rides[i]} /> : '걷기'}</small>
+                        </div>
                         <b>{duration(choice.minutes[i])}</b>
                         <Icon name="next" />
-                        <small>{p.mode === 'car' ? '자동차' : choice.rides[i].length ? <Rides rides={choice.rides[i]} /> : '걷기'}</small>
                         <i style={{ background: p.color, width: `${Math.max(2, (choice.minutes[i] / Math.max(...choice.minutes)) * 100)}%` }} />
                       </button>
                     </li>
@@ -668,7 +672,7 @@ export function App() {
           </>
         )}
       </main>
-      {view === 'search' && places && <Search key={aim} places={places} color={aim === 'start' ? people[active].color : undefined} label={{ start: '출발지', from: '출발지', to: '도착지', look: '장소' }[aim]} choose={choose} address={address} pick={aim === 'look' ? undefined : pick} />}
+      {view === 'search' && places && <Search key={aim} places={places} color={aim === 'start' ? people[active].color : undefined} label={{ start: '출발지', from: '출발지', to: '도착지', look: '장소' }[aim]} choose={choose} address={address} {...(aim === 'start' && { who: people[active].name, placed: !!people[active].spot, rename: (n: string) => setPeople(people.map((p, i) => (i === active ? { ...p, name: n } : p))) })} pick={aim === 'look' ? undefined : pick} />}
       {view === 'settings' && <SettingsPage settings={settings} change={change} help={() => open('help')} />}
       {view === 'help' && <Help />}
     </>
@@ -741,7 +745,7 @@ function parkingNote(lots: (Lot & { meters: number })[] | 'failed' | null): stri
   if (!lots.length) return '1km 안에 자료가 있는 주차장이 없어요';
   const fees = lots.map((l) => feeFor(l, 120)).filter((f) => f !== null);
   const least = Math.min(...fees), price = !fees.length ? '' : !least ? ', 무료인 곳 있음' : `, 2시간 ${won(least)}${fees.some((f) => f > least) ? '부터' : ''}`;
-  return `가장 가까운 곳 ${distance(lots[0].meters)}${price}`;
+  return `가까운 곳 ${distance(lots[0].meters)}${price}`;
 }
 
 function explain(problem: Problem, people: Person[]): string {

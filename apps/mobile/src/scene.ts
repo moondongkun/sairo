@@ -407,16 +407,17 @@ export class Scene {
   }
 
   /** 출발지 점을 그린다. move를 주면 점을 끌어 옮길 수 있다. */
-  setStarts(people: { spot: Spot | null; color: string }[], move?: (index: number, lon: number, lat: number) => void): void {
+  setStarts(people: { spot: Spot | null; color: string; name: string }[], move?: (index: number, lon: number, lat: number) => void): void {
     this.starts.forEach((m) => m.remove());
     this.starts = [];
-    people.forEach(({ spot, color }, index) => {
+    people.forEach(({ spot, color, name }, index) => {
       if (!spot) return;
       const element = document.createElement('div');
       element.className = move ? 'start movable' : 'start';
       element.style.background = color;
       element.dataset.n = String(index + 1);
-      element.setAttribute('aria-label', `${spot.label} 출발지${move ? ', 끌어서 옮기기' : ''}`);
+      element.setAttribute('aria-label', `${name.trim() ? `${name.trim()}, ` : ''}${spot.label} 출발지${move ? ', 끌어서 옮기기' : ''}`);
+      if (name.trim()) element.append(Object.assign(document.createElement('b'), { textContent: name.trim() }));
       const marker = new Marker({ element, draggable: !!move }).setLngLat([spot.lon, spot.lat]).addTo(this.map);
       if (move) marker.on('dragend', () => { const { lng, lat } = marker.getLngLat(); move(index, lng, lat); });
       this.starts.push(marker);
