@@ -1,7 +1,9 @@
 import type { AddressHit, Goal, Place } from '@sairo/engine';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { cat } from './cat';
 import { Guide } from './Guide';
+import { Hello } from './Hello';
 import { Icon, type IconName } from './Icon';
 import { feeFor, loadParking, lotsNear, opening, today, won, type Lot } from './parking';
 import { Help, Note, SettingsPage } from './Pages';
@@ -66,7 +68,7 @@ export function App() {
   const [ruler, setRuler] = useState<[number, number][]>([]);
   const mapBox = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null);
   const scene = useRef<Scene | null>(null), worker = useRef<Worker | null>(null), request = useRef(0), wayRequest = useRef(0);
-  const [scened, setScened] = useState(false);
+  const [scened, setScened] = useState(false), [painted, setPainted] = useState(false), [hello, setHello] = useState(true);
   const colors = people.map((p) => p.color);
   const night = useSyncExternalStore(watchNight, () => NIGHT.matches), theme: Theme = settings.theme === 'system' ? (night ? 'dark' : 'light') : settings.theme;
   /** 뒤로 가면 돌아갈 화면들. 브라우저 기록마다 몇 번째 화면인지 적어 두어, 여러 칸을 한 번에 돌아가도 어긋나지 않는다. */
@@ -78,7 +80,7 @@ export function App() {
     let gone = false;
     void Scene.create(mapBox.current!, theme, settings.contrast).then((s) => {
       if (gone) s.destroy();
-      else { scene.current = s; setScened(true); }
+      else { scene.current = s; setScened(true); void s.painted.then(() => setPainted(true)); }
     });
     const w = (worker.current = new Worker(new URL('./engine.worker.ts', import.meta.url), { type: 'module' }));
     w.addEventListener('message', ({ data }: MessageEvent<Reply>) => {
@@ -397,9 +399,11 @@ export function App() {
 
   return (
     <>
+      {hello && <Hello ready={painted} gone={() => setHello(false)} />}
       <div className={`stage${chips ? ' chipped' : ''}${OPEN.includes(view) ? '' : ' bare'}${view === 'measure' ? ' measuring' : ''}`}><div ref={mapBox} className="map" /></div>
       {view === 'playing' && (
         <div className="clock">
+          <span className="cat" dangerouslySetInnerHTML={{ __html: cat('look') }} />
           <strong>{duration(minutes)}</strong>
           <span>동시에 출발했을 때</span>
           <button onClick={() => history.back()}>그만 찾기</button>
@@ -445,6 +449,7 @@ export function App() {
         {view === 'edit' && (
           <>
             {grip('어디서 출발하나요?', low && <p>{goers.map(called).join(', ') || '지도를 길게 눌러 출발지를 고를 수 있어요'}</p>)}
+            {!low && !hello && <div className="host" dangerouslySetInnerHTML={{ __html: cat(people.every((p) => p.spot) ? 'glad' : 'peek') }} />}
             {!low && (
               <>
                 <div className="group">
@@ -618,7 +623,7 @@ export function App() {
                   <li key={`${s.label}${s.lon}${s.lat}`}><button onClick={() => showPlace(s)}><span>{s.label}</span><small>{distance(s.meters)}</small></button></li>
                 ))}
               </ul>
-            ) : <p className="note">지도를 옮기거나 확대해 보세요. OpenStreetMap에 등록된 가게만 보여요.</p>)}
+            ) : <Note pose="lost" role="status">지도를 옮기거나 확대해 보세요. OpenStreetMap에 등록된 가게만 보여요.</Note>)}
           </>
         )}
         {view === 'measure' && (

@@ -5,7 +5,7 @@ import type { Place } from '@sairo/engine';
 import type { Found, Option, Rails, Spot, Way } from './protocol';
 import { ColumnLayer, columnScale } from './columns';
 import { cat } from './cat';
-import { inkOn, lineBadge, lineColor, mapColor } from './lines';
+import { lineColor, mapColor } from './lines';
 import { coat, ground, MARKS, tone, WALK, type Theme } from './theme';
 import { WaveLayer } from './wave';
 
@@ -73,29 +73,22 @@ function see(source: string, { properties, geometry: g }: { properties: Record<s
   return { label: p['name:ko'] ?? p.name, lon, lat, kind: c ? CATEGORY[c].label : '장소' };
 }
 
-/** 역 표시. 지나는 노선마다 색 동그라미에 번호를 적어 나란히 둔다. */
-function badges(lines: string[], theme: Theme, vivid: boolean): ImageData {
-  const canvas = document.createElement('canvas'), c = canvas.getContext('2d', { willReadFrequently: true })!, font = "700 30px -apple-system, 'Apple SD Gothic Neo', system-ui, 'Noto Sans KR', sans-serif", H = 48;
-  c.font = font;
-  const marks = [...new Map(lines.map((l) => [lineBadge(l), l]))].map(([text, line]) => ({ text, color: vivid ? lineColor(line) : mapColor(line, theme), width: text.length > 1 ? Math.ceil(c.measureText(text).width) + 26 : H }));
-  canvas.width = marks.reduce((sum, m) => sum + m.width - 4, 4) + 6;
-  canvas.height = H + 6;
-  c.font = font;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  let x = 3;
-  for (const { text, color, width } of marks) {
+/** 역 표시. 지나는 노선의 색을 테두리에 나눠 칠한 점이고, 갈아타는 역은 조금 크다. */
+function stopDot(lines: string[], theme: Theme, vivid: boolean): ImageData {
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d', { willReadFrequently: true })!, colors = [...new Set(lines.map((l) => (vivid ? lineColor(l) : mapColor(l, theme))))];
+  const r = lines.length > 1 ? 19 : 14, middle = r + 7, turn = (2 * Math.PI) / colors.length;
+  canvas.width = canvas.height = middle * 2;
+  c.beginPath();
+  c.arc(middle, middle, r + 6, 0, 2 * Math.PI);
+  c.fillStyle = MARKS[theme].edge;
+  c.fill();
+  c.lineWidth = 8;
+  colors.forEach((color, i) => {
     c.beginPath();
-    c.roundRect(x + 2, 5, width - 4, H - 4, H / 2);
-    c.fillStyle = color;
-    c.fill();
-    c.lineWidth = 5;
-    c.strokeStyle = MARKS[theme].edge;
+    c.arc(middle, middle, r, i * turn - Math.PI / 2, (i + 1) * turn - Math.PI / 2);
+    c.strokeStyle = color;
     c.stroke();
-    c.fillStyle = inkOn(color);
-    c.fillText(text, x + width / 2, 3 + H / 2 + 2);
-    x += width - 4;
-  }
+  });
   return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
@@ -110,6 +103,8 @@ export class Scene {
   private readonly wave = new WaveLayer();
   private readonly columns = new ColumnLayer();
   private readonly loaded: Promise<void>;
+  /** 지도가 처음 다 그려진 때 */
+  readonly painted: Promise<void>;
   private starts: Marker[] = [];
   private meeting: Marker | null = null;
   private frame = 0;
@@ -137,6 +132,7 @@ export class Scene {
     this.map.on('movestart', () => { clearTimeout(rest); container.classList.add('moving'); });
     this.map.on('moveend', () => { clearTimeout(rest); rest = window.setTimeout(() => container.classList.remove('moving'), 1200); });
     this.map.touchZoomRotate.disableRotation();
+    this.painted = new Promise((done) => { this.map.once('load', () => done()); });
     this.loaded = new Promise((done) => this.map.once('load', () => {
       if (style.sources.openmaptiles) this.map.addLayer({
         id: 'buildings', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13.5, layout: { visibility: 'none' },
@@ -158,7 +154,7 @@ export class Scene {
       this.map.addLayer({ id: 'rails', type: 'line', source: 'rails', layout: railLayout, paint: { 'line-width': railWidth(0) } }, under);
       this.map.setMissingStyleImageResolver((id) => {
         const [kind, theme, vivid, ...lines] = id.split('|');
-        if (kind === 'rail') this.map.addImage(id, badges(lines, theme as Theme, vivid === 'vivid'), { pixelRatio: 3 });
+        if (kind === 'rail') this.map.addImage(id, stopDot(lines, theme as Theme, vivid === 'vivid'), { pixelRatio: 3 });
       });
       this.map.addLayer(this.wave);
       if (names) {

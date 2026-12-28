@@ -90,8 +90,40 @@ a { color: inherit; text-decoration: none; }
 .sitter { position: absolute; z-index: -1; left: 50%; bottom: calc(100% - 9px); width: 60px; height: 60px; margin-left: -30px; pointer-events: none; animation: peek 0.45s 0.25s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
 .sitter.away { visibility: hidden; }
 @keyframes peek { from { transform: translateY(75%); } }
+/* 앱을 여는 화면. --d는 벽이 밀리는 쪽이다. 벽과 앞발은 같이 움직인다. */
+.hello { position: fixed; inset: 0; z-index: 10; overflow: hidden; cursor: pointer; --y: 44%; }
+.hello svg { display: block; width: 100%; }
+.hello .left { --d: -1; }
+.hello .right { --d: 1; }
+.hello > .gap { position: absolute; inset: 0 25%; }
+.hello .wall { position: absolute; top: 0; bottom: 0; width: 50%; transform: translateX(calc(var(--d) * 48px)); animation: push 1.4s both; }
+.hello .wall.left { left: 0; }
+.hello .wall.right { right: 0; }
+.hello .neck { position: absolute; left: 50%; top: var(--y); width: 106px; margin-left: -53px; animation: rise 1.4s both; }
+.hello .face { position: absolute; left: 50%; top: var(--y); width: 218px; margin: -109px 0 0 -109px; }
+.hello .face > div { animation: squeeze 1.4s both, tilt 2.6s 1.6s ease-in-out infinite; }
+.hello .blink { position: absolute; inset: 0; opacity: 0; animation: blink 2.6s 1.2s infinite; }
+.hello .paw { position: absolute; left: 50%; top: calc(var(--y) + 62px); width: 53px; margin-left: -26px; transform: translateX(calc(var(--d) * 64px)); animation: grab 1.4s both; }
+.hello .paw span { display: block; animation: reach 0.3s 0.1s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
+.hello p { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); text-align: center; pointer-events: none; }
+.hello p { color: #0b3b32; font-size: 16px; font-weight: 600; }
+.hello p::before { content: ''; position: absolute; z-index: -1; inset: -9px calc(50% - 98px); border-radius: 22px; background: #fff; }
+.hello.leave { pointer-events: none; }
+.hello.leave .gap, .hello.leave p { opacity: 0; }
+.hello.leave .wall { animation: part 0.65s cubic-bezier(0.6, 0, 0.3, 1) both; }
+.hello.leave :is(.face, .neck, .paw) { animation: hop 0.6s cubic-bezier(0.5, 0, 0.8, 0.6) both; }
+@keyframes push { 0%, 8% { transform: none; } 18% { transform: translateX(calc(var(--d) * 5px)); } 26% { transform: translateX(calc(var(--d) * 2px)); } 38% { transform: translateX(calc(var(--d) * 11px)); } 48% { transform: translateX(calc(var(--d) * 7px)); } 70% { transform: translateX(calc(var(--d) * 60px)); } 84% { transform: translateX(calc(var(--d) * 45px)); } 100% { transform: translateX(calc(var(--d) * 48px)); } }
+@keyframes grab { 0%, 8% { transform: translateX(calc(var(--d) * 16px)); } 18% { transform: translateX(calc(var(--d) * 21px)); } 26% { transform: translateX(calc(var(--d) * 18px)); } 38% { transform: translateX(calc(var(--d) * 27px)); } 48% { transform: translateX(calc(var(--d) * 23px)); } 70% { transform: translateX(calc(var(--d) * 76px)); } 84% { transform: translateX(calc(var(--d) * 61px)); } 100% { transform: translateX(calc(var(--d) * 64px)); } }
+@keyframes squeeze { 0%, 26% { transform: translateY(30px) scale(0, 0.9); } 38% { transform: translateY(8px) scale(0.13, 1.12); } 48% { transform: translateY(12px) scale(0.1, 1.08); } 70% { transform: translateY(-8px) scale(1.1, 0.92); } 84% { transform: scale(0.95, 1.05); } 100% { transform: none; } }
+@keyframes rise { 0%, 24% { transform: translateY(70vh); } 40% { transform: none; } }
+@keyframes reach { from { transform: scale(0); } }
+@keyframes tilt { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes blink { 0%, 90%, 100% { opacity: 0; } 92%, 97% { opacity: 1; } }
+@keyframes part { from { transform: translateX(calc(var(--d) * 48px)); } to { transform: translateX(calc(var(--d) * 101%)); } }
+@keyframes hop { 25% { translate: 0 -26px; } to { translate: 0 100vh; } }
 .clock { position: fixed; inset: auto 0 calc(48px + env(safe-area-inset-bottom)); text-align: center; color: var(--label); pointer-events: none; text-shadow: 0 0 16px var(--map), 0 0 4px var(--map); }
 .clock strong { display: block; font-size: 64px; line-height: 1.1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.clock .cat { display: block; margin: 0 auto 4px; transform-origin: 50% 90%; animation: tilt 2.6s ease-in-out infinite; }
 .clock button { display: block; margin: 12px auto 0; padding: 0 22px; border-radius: 24px; color: var(--label); background: var(--float); box-shadow: var(--lift); pointer-events: auto; text-shadow: none; }
 .aim { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border: 4px solid #fff; border-radius: 50%; pointer-events: none; }
 /* 지도 위에 뜨는 유리 단추 */
@@ -136,6 +168,10 @@ a { color: inherit; text-decoration: none; }
 .panel .round .icon { width: 18px; height: 18px; stroke-width: 2.4; }
 h2 { font-size: 17px; font-weight: 600; }
 h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.03em; }
+/* 출발지 목록 뒤에서 고개를 내민 쏙이 */
+.panel.edit { isolation: isolate; }
+.host { position: absolute; z-index: -1; right: 26px; top: 4px; width: 66px; height: 63px; overflow: hidden; pointer-events: none; }
+.host svg { display: block; animation: peek 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
 .group { background: var(--group); border-radius: 22px; overflow: hidden; }
 .group > li + li, .people li + li, .people + .add { border-top: 0.5px solid var(--line); }
 .people li { display: flex; align-items: center; }
@@ -327,5 +363,6 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 @media (prefers-reduced-motion: reduce) {
   .times i, .segments span, .switch input, .switch input::before { transition: none; }
   .pulse { display: none; }
-  .pin div, .sitter { animation: none; }
+  .pin div, .sitter, .host svg, .clock .cat, .hello *, .hello.leave * { animation: none !important; }
+  .hello.leave { opacity: 0; transition: opacity 0.3s; }
 }

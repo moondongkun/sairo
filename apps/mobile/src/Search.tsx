@@ -73,6 +73,7 @@ export function Search({ places, color, label, choose, pick, address, who, renam
             ))}
           </ul>
         )}
+        {!q && !recent.length && !mine.length && <Note pose="nap" role="status">아직 찾아본 곳이 없어요. 한 번 고른 곳은 여기에 남아요.</Note>}
         {!q && recent.length > 0 && (
           <ul className="group" aria-label="최근 검색">
             {recent.map((s) => (
