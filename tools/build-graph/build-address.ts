@@ -1,12 +1,13 @@
 /**
  * 도로명주소와 좌표를 apps/mobile/public/data/address.bin으로 만든다. 형식과 정확도는 docs/address.md에 적는다.
+ * 지번은 build-lots.ts가 이 결과를 써서 만든다.
  * --check를 붙이면 승강기 자료의 주소를 빼고 만들어, 그 주소를 얼마나 가깝게 찾는지 잰다.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { AddressBook, encodeAddresses, parseAddress, type Road } from '../../packages/engine/src/index.ts';
 import { readPbf } from './pbf.ts';
-import { readCsv, unzip } from './table.ts';
+import { readCsv, readLines, unzip } from './table.ts';
 
 const root = new URL('../../', import.meta.url), raw = new URL('data/raw/', root), check = process.argv.includes('--check');
 interface Draft { region: string; name: string; points: Map<number, [number, number]> }
@@ -22,30 +23,10 @@ const makeRoad = (region: string, name: string): Draft => {
   return road;
 };
 
-/** 큰 CSV를 한 줄씩 읽는다. */
-function* lines(bytes: Buffer): Generator<string[]> {
-  for (let from = 0; from < bytes.length;) {
-    let to = bytes.indexOf(10, from);
-    if (to < 0) to = bytes.length;
-    const line = bytes.toString('utf8', from, to).trim(), out: string[] = [];
-    from = to + 1;
-    if (!line) continue;
-    for (let i = 0; i <= line.length;) {
-      const quoted = line[i] === '"';
-      let end = quoted ? line.indexOf('"', i + 1) : line.indexOf(',', i);
-      while (quoted && line[end + 1] === '"') end = line.indexOf('"', end + 2);
-      if (end < 0) end = line.length;
-      out.push(line.slice(quoted ? i + 1 : i, end));
-      i = end + (quoted ? 2 : 1);
-    }
-    yield out;
-  }
-}
-
 let rows = 0;
 for (const [, bytes] of unzip(new URL('address/shops.zip', raw), /\.csv$/)) {
   let head: string[] | undefined;
-  for (const c of lines(bytes)) {
+  for (const c of readLines(bytes)) {
     if (!head) { head = c.map((n) => n.replace('\ufeff', '')); continue; }
     const get = (n: string) => c[head!.indexOf(n)] ?? '', x = +get('경도'), y = +get('위도'), main = +get('건물본번지'), name = get('도로명').split(' ').at(-1)!;
     if (!main || !name || !inKorea(x, y)) continue;

@@ -19,8 +19,8 @@ const PORTAL: Record<string, string> = {
   15160531: 'gangwon-coaches.csv',
   15041760: 'gwangyang-coaches.csv',
 };
-/** 도로명주소와 좌표가 함께 있는 파일데이터. 상가정보는 350MB다 */
-const ADDRESS: Record<string, string> = { 15083033: 'shops.zip', 15156424: 'lifts.csv' };
+/** 주소가 있는 파일데이터. 상가정보는 350MB다. 공동주택은 좌표 없이 지번과 도로명주소만 있다 */
+const ADDRESS: Record<string, string> = { 15083033: 'shops.zip', 15156424: 'lifts.csv', 15106861: 'apartments.csv' };
 /** 서울 열린데이터광장 [데이터셋, 파일 순번, infSeq] → 저장 이름 */
 const SEOUL: [string, string, string, string][] = [
   ['OA-1095', '61', '2', 'seoul-bus-stops.xlsx'],
@@ -84,6 +84,7 @@ const attempt = async (job: Promise<void>) => job.catch((e) => { failed.push(Str
 await attempt(save('south-korea-latest.osm.pbf', () => fetch('https://download.geofabrik.de/asia/south-korea-latest.osm.pbf', { headers })));
 for (const [id, name] of Object.entries(PORTAL)) await attempt(save(`transit/${name}`, () => portal(id)));
 for (const [id, name] of Object.entries(ADDRESS)) await attempt(save(`address/${name}`, () => portal(id)));
+await attempt(save('address/cctv.json', () => standard('15013094')));
 await attempt(save('parking/parking.json', () => standard('15012896')));
 for (const [infId, seq, infSeq, name] of [...SEOUL.map(([a, b, c, d]) => [a, b, c, `transit/${d}`]), ...HOT.map(([a, b, c, d]) => [a, b, c, `hot/${d}`])]) await attempt(save(name, () => fetch('https://datafile.seoul.go.kr/bigfile/iot/inf/nio_download.do?useCache=false', { method: 'POST', headers, body: new URLSearchParams({ infId, seq, infSeq }) })));
 await attempt(save('transit/gyeonggi-bus-stops.csv', () => gyeonggi('TEXYY9BODHAA8QZ1ZZG233176356')));

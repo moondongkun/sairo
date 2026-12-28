@@ -17,14 +17,12 @@ test('도로명주소를 여러 꼴로 적어도 찾고, 그곳에서 출발한�
   await expect(page.locator('.times')).toContainText('진관4로 48-8');
 });
 
-test('없는 번호는 짐작한 위치라고 알리고, 지번은 도로명주소로 찾게 한다', async ({ page }) => {
+test('없는 번호는 짐작한 위치라고 알린다', async ({ page }) => {
   await open(page);
   await page.locator('.where').first().click();
   const box = page.getByRole('textbox', { name: '출발지 이름' });
   await box.fill('은평구 진관4로 49');
   await expect(page.getByRole('list', { name: '주소 검색 결과' })).toContainText('이웃 번호로 짐작한 위치');
-  await box.fill('진관동 9999-1');
-  await expect(page.locator('section.search')).toContainText('도로명주소(예');
 });
 
 test('주소 자료를 읽지 못하면 알리고, 역 이름으로는 찾을 수 있다', async ({ page }) => {
@@ -35,4 +33,23 @@ test('주소 자료를 읽지 못하면 알리고, 역 이름으로는 찾을 �
   await expect(page.locator('section.search')).toContainText('주소 자료를 읽지 못했어요');
   await page.getByRole('textbox', { name: '출발지 이름' }).fill('강남역');
   await expect(page.getByRole('list', { name: '검색 결과', exact: true })).toContainText('강남역');
+});
+
+test('지번 주소로 찾고, 자료에 없는 번지는 알린다', async ({ page }) => {
+  await open(page);
+  await page.locator('.where').first().click();
+  const box = page.getByRole('textbox', { name: '출발지 이름' }), hits = page.getByRole('list', { name: '주소 검색 결과' }), first = hits.getByRole('button').first();
+  for (const text of ['봉천동 1658-1', '서울시 관악구 봉천동1658-1번지']) {
+    await box.fill(text);
+    await expect(first).toHaveText(/^봉천동 1658-1서울특별시 관악구$/);
+  }
+  await box.fill('관악구 봉천동 9999');
+  await expect(first).toContainText('동네만 찾았어요');
+  // 이름이 '로'로 끝나는 동의 지번
+  await box.fill('종로구 세종로 211');
+  await expect(hits).toContainText('서울특별시 종로구');
+  await box.fill('봉천동 1658-1');
+  await expect(first).toContainText('봉천동 1658-1');
+  await first.click();
+  await expect(page.locator('.where').first()).toContainText('봉천동 1658-1');
 });

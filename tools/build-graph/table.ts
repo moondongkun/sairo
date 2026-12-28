@@ -26,6 +26,26 @@ export function readCsvBytes(bytes: Uint8Array): Row[] {
   return toRows(rows);
 }
 
+/** 큰 CSV를 한 줄씩 읽는다. 칸 안의 줄바꿈은 없다고 본다. */
+export function* readLines(bytes: Buffer): Generator<string[]> {
+  for (let from = 0; from < bytes.length;) {
+    let to = bytes.indexOf(10, from);
+    if (to < 0) to = bytes.length;
+    const line = bytes.toString('utf8', from, to).trim(), out: string[] = [];
+    from = to + 1;
+    if (!line) continue;
+    for (let i = 0; i <= line.length;) {
+      const quoted = line[i] === '"';
+      let end = quoted ? line.indexOf('"', i + 1) : line.indexOf(',', i);
+      while (quoted && line[end + 1] === '"') end = line.indexOf('"', end + 2);
+      if (end < 0) end = line.length;
+      out.push(line.slice(quoted ? i + 1 : i, end));
+      i = end + (quoted ? 2 : 1);
+    }
+    yield out;
+  }
+}
+
 /** 엑셀 파일의 첫 시트를 읽는다. */
 export function readXlsx(path: URL): Row[] {
   const files = unzip(path, /sharedStrings|sheet1\.xml$/);

@@ -1,4 +1,4 @@
-import { AddressBook, allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, walkTime, withIntercity, type Incoming, type Intercity, type Journey, type Leg, type Place, type RoadNetwork } from '@sairo/engine';
+import { AddressBook, allDistances, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, dullness, INF, MeetingFinder, nearestNode, parseAddress, parseLot, placesByNode, rankPlaces, recommend, tracePath, TransitFinder, walkTime, withIntercity, type Incoming, type Intercity, type Journey, type Leg, type Place, type RoadNetwork } from '@sairo/engine';
 import type { AddressRequest, Found, Part, Rails, Reply, Request, Spot, WayRequest, Ways } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
@@ -53,15 +53,31 @@ const streets = ready.then(() => new Promise<number>((done) => setTimeout(() => 
   done(performance.now() - before);
 })));
 
-let book: Promise<AddressBook> | undefined;
-/** 주소는 처음 찾을 때 읽는다. 실패하면 다음에 다시 읽는다. */
+const books = new Map<string, Promise<AddressBook>>();
+/** 주소 자료는 처음 찾을 때 읽는다. 실패하면 다음에 다시 읽는다. */
+function book(file: 'address.bin' | 'lots.bin'): Promise<AddressBook> {
+  let ready = books.get(file);
+  if (!ready) {
+    ready = (async () => {
+      const response = await fetch(new URL(`/data/${file}`, self.location.origin));
+      if (!response.ok || !response.body) throw new Error(`${file}: ${response.status}`);
+      return new AddressBook(new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+    })();
+    ready.catch(() => books.delete(file));
+    books.set(file, ready);
+  }
+  return ready;
+}
 async function addresses(text: string) {
-  book ??= (async () => {
-    const response = await fetch(new URL('/data/address.bin', self.location.origin));
-    if (!response.ok || !response.body) throw new Error(`address.bin: ${response.status}`);
-    return new AddressBook(new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
-  })();
-  try { return (await book).search(text); } catch { book = undefined; return null; }
+  try {
+    const road = parseAddress(text), hits = road ? (await book('address.bin')).find(road) : [];
+    if (hits.some((h) => h.match === 'exact')) return hits;
+    // 종로구 세종로처럼 이름이 '로'로 끝나는 동도 있어, 길에 없는 번호는 지번에서도 찾는다.
+    const lot = road ? (road.main ? { ...road, lot: true } : null) : parseLot(text);
+    if (!lot) return hits;
+    const lots = (await book('lots.bin')).find(lot);
+    return road ? [...lots.filter((h) => h.match === 'exact'), ...hits] : lots;
+  } catch { return null; }
 }
 
 self.onmessage = async ({ data }: MessageEvent<Request | WayRequest | AddressRequest>) => {

@@ -1,7 +1,9 @@
-/** 도로명주소를 기기 안에서 찾는다. 자료 형식은 docs/address.md 참고. */
+/** 도로명주소와 지번 주소를 기기 안에서 찾는다. 자료 형식은 docs/address.md 참고. */
+/** 길 하나, 또는 지번이 붙는 동·리 하나 */
 export interface Road {
-  /** 시도와 시군구 */
+  /** 시도와 시군구. 리는 읍면까지 */
   region: string;
+  /** 길이나 동·리 이름. 산 번지는 "진관동 산"처럼 따로 둔다 */
   name: string;
   /** 번호 순서. 번호를 모르는 길은 main이 0인 점 하나만 있다. 좌표는 1e-5도 */
   points: { main: number; sub: number; x: number; y: number }[];
@@ -11,10 +13,10 @@ export interface AddressHit {
   region: string;
   lon: number;
   lat: number;
-  /** exact는 자료에 있는 주소, near는 같은 길의 이웃 번호로 짐작한 자리, road는 번호 없이 길만 찾은 것 */
+  /** exact는 자료에 있는 주소, near는 이웃 번호로 짐작한 자리, road는 번호 없이 길이나 동만 찾은 것 */
   match: 'exact' | 'near' | 'road';
 }
-export interface Address { words: string[]; road: string; main: number; sub: number }
+export interface Address { words: string[]; /** 길 이름. 지번이면 동·리 이름 */ road: string; main: number; sub: number; /** 지번 주소 */ lot: boolean }
 
 const ROAD = /^(?=.*[가-힣].*(?:로|길))[가-힣A-Za-z0-9.·]*[가-힣0-9](?:대로|로|길)(?:\d+번?[가-힣]?길)?$/;
 
@@ -27,7 +29,21 @@ export function parseAddress(text: string): Address | null {
   const at = words.findLastIndex((w) => ROAD.test(w));
   if (at < 0) return null;
   const rest = words.slice(at + 1).filter((w) => w !== '지하'), number = rest[0]?.match(/^(\d+)(?:-(\d+))?(?:번지?|호)?$/);
-  return { words: words.slice(0, at), road: words[at], main: number ? +number[1] : 0, sub: +(number?.[2] ?? 0) };
+  return { words: words.slice(0, at), road: words[at], main: number ? +number[1] : 0, sub: +(number?.[2] ?? 0), lot: false };
+}
+
+const DONG = /^[가-힣]+\d*(?:동|리|가)$|^[가-힣]+(?:로|동)\d가$/;
+
+/** "은평구 진관동 산 12-3", "진관동12-3번지"를 나눈다. 동·리 바로 뒤에 번호가 없으면 null */
+export function parseLot(text: string): Address | null {
+  const clean = text.replace(/\(.*$/, '').replace(/,/g, ' ').replace(/\s*-\s*/g, '-').trim();
+  const words = clean.replace(/(동|리|가)\s*산?\s*\d+(?:-\d+)?(?:번지)?(?=\s|$)/, (m, end: string) => `${end}${m.includes('산') ? ' 산' : ''} ${m.replace(/[^\d-]/g, '')}`).split(/\s+/);
+  for (let i = words.length - 2; i >= 0; i--) {
+    if (!DONG.test(words[i])) continue;
+    const hill = words[i + 1] === '산', number = words[i + 1 + +hill]?.match(/^(\d+)(?:-(\d+))?(?:번지?)?$/);
+    if (number) return { words: words.slice(0, i), road: words[i] + (hill ? ' 산' : ''), main: +number[1], sub: +(number[2] ?? 0), lot: true };
+  }
+  return null;
 }
 
 /** 이름들, 길마다 지역과 점의 수, 점마다 번호와 앞 점과의 차이를 가변 길이 정수로 적는다. */
@@ -58,11 +74,16 @@ export function encodeAddresses(roads: Road[]): Uint8Array {
   return out;
 }
 
-const squash = (s: string) => s.replace(/\s/g, '');
+/** 지역 이름을 견줄 꼴로 바꾼다. "수원시 장안구"와 "수원장안구"가 같아진다. */
+const plain = (s: string) => s.replace(/(특별|광역|특별자치|통합특별)?시$|도$/, '').replace(/[시\s]/g, '');
+
+/** 본번이 이만큼 안에서 떨어진 지번이면 그 근처로 본다. */
+const LOT_GAP = 5;
 
 export class AddressBook {
   private readonly regions: string[];
   private readonly names: string[];
+  private readonly byName = new Map<string, number[]>();
   private readonly region: Uint16Array;
   private readonly first: Int32Array;
   private readonly main: Int32Array;
@@ -77,6 +98,7 @@ export class AddressBook {
     const [regions, names] = JSON.parse(new TextDecoder().decode(parts[0])) as [string[], string];
     this.regions = regions;
     this.names = names.split('\n');
+    this.names.forEach((n, r) => { const same = this.byName.get(n); if (same) same.push(r); else this.byName.set(n, [r]); });
     const read = (b: Uint8Array) => { let p = 0; return () => { let v = 0, scale = 1; for (;;) { const c = b[p++]; v += (c & 127) * scale; if (c < 128) return v; scale *= 128; } }; };
     const [region, count, main, sub, dx, dy] = parts.slice(1).map(read), sign = (v: number) => (v % 2 ? -(v + 1) / 2 : v / 2);
     const n = this.names.length;
@@ -96,21 +118,24 @@ export class AddressBook {
 
   /** 주소로 찾는다. 이름이 정확히 같은 길이 먼저이고, 그다음은 그 글자로 시작하는 길이다. */
   search(text: string, limit = 12): AddressHit[] {
-    const a = parseAddress(text);
-    if (!a) return [];
-    // 자료의 시도 이름이 바뀌었을 수 있어, 맞는 낱말이 많은 지역을 앞에 두기만 하고 빼지는 않는다.
-    const known = this.regions.map((r) => { const s = squash(r); return a.words.reduce((n, w) => n + +s.includes(w.replace(/(특별|광역|특별자치|통합특별)?시$|도$/, '')), 0); });
-    const hits: (AddressHit & { score: number })[] = [];
-    for (let r = 0; r < this.names.length; r++) {
-      const name = this.names[r], same = name === a.road;
-      if (!same && (a.main || !name.startsWith(a.road))) continue;
-      const hit = this.locate(r, a);
-      hits.push({ ...hit, score: +same * 100 + known[this.region[r]] * 10 + (hit.match === 'exact' ? 2 : hit.match === 'near' ? 1 : 0) });
-    }
-    return hits.sort((p, q) => q.score - p.score).slice(0, limit).map(({ score: _, ...h }) => h);
+    const a = parseAddress(text) ?? parseLot(text);
+    return a ? this.find(a, limit) : [];
   }
 
-  private locate(r: number, { main, sub }: Address): AddressHit {
+  find(a: Address, limit = 12): AddressHit[] {
+    // 자료의 시도 이름이 바뀌었을 수 있어, 맞는 낱말이 많은 지역을 앞에 두기만 하고 빼지는 않는다.
+    const words = a.words.map(plain).filter(Boolean), known = this.regions.map((r) => { const s = r.replace(/[시\s]/g, ''); return words.reduce((n, w) => n + +s.includes(w), 0); });
+    let list = this.byName.get(a.road) ?? [];
+    // "구로3동"처럼 행정동으로 적으면 숫자를 뺀 법정동으로 찾는다.
+    if (!list.length && a.lot) list = this.byName.get(a.road.replace(/제?\d+동/, '동')) ?? [];
+    if (!a.main) list = [...list, ...this.names.flatMap((n, r) => (n !== a.road && n.startsWith(a.road) ? [r] : []))];
+    return list.map((r) => {
+      const hit = this.locate(r, a);
+      return { hit, score: +(this.names[r] === a.road) * 100 + known[this.region[r]] * 10 + (hit.match === 'exact' ? 2 : hit.match === 'near' ? 1 : 0) };
+    }).sort((p, q) => q.score - p.score).slice(0, limit).map(({ hit }) => hit);
+  }
+
+  private locate(r: number, { main, sub, lot }: Address): AddressHit {
     const name = this.names[r], region = this.regions[this.region[r]], from = this.first[r], to = this.first[r + 1];
     const give = (x: number, y: number, match: AddressHit['match']): AddressHit => ({ label: match === 'road' ? name : `${name} ${main}${sub ? `-${sub}` : ''}`, region, lon: x / 1e5, lat: y / 1e5, match });
     const middle = (from + to) >> 1;
@@ -119,6 +144,12 @@ export class AddressBook {
     let same = -1;
     for (let i = from; i < to; i++) if (this.main[i] === main && (same < 0 || Math.abs(this.sub[i] - sub) < Math.abs(this.sub[same] - sub))) same = i;
     if (same >= 0) return give(this.x[same], this.y[same], this.sub[same] === sub ? 'exact' : 'near');
+    if (lot) {
+      // 지번은 순서대로 늘어서지 않지만 가까운 번호끼리 모여 있는 편이다. 가장 가까운 본번을 쓴다.
+      let best = from;
+      for (let i = from; i < to; i++) if (Math.abs(this.main[i] - main) < Math.abs(this.main[best] - main)) best = i;
+      return give(this.x[best], this.y[best], Math.abs(this.main[best] - main) <= LOT_GAP ? 'near' : 'road');
+    }
     // 길의 왼쪽은 홀수, 오른쪽은 짝수이고 번호 1은 약 10m다. 같은 쪽의 앞뒤 번호 사이를 나눈다.
     const around = (odd: boolean) => {
       let low = -1, high = -1;
