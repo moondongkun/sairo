@@ -186,7 +186,7 @@ export class Scene {
       this.map.addLayer({ id: 'ruler-dots', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#fff', 'circle-radius': 6, 'circle-stroke-color': '#0071eb', 'circle-stroke-width': 3 } });
       this.map.addLayer(this.columns);
       this.dress();
-      this.map.on('moveend', () => this.drawColumns());
+      this.map.on('moveend', () => { this.drawColumns(); this.seat(); });
       this.map.on('zoom', () => { if (this.tilted && this.chosen) this.meeting?.setOffset(this.above(this.chosen)); });
       this.map.on('idle', () => this.onRest?.());
       done();
@@ -509,6 +509,17 @@ export class Scene {
     this.drawColumns();
     if (close) this.map.easeTo({ center: [option.lon, option.lat], zoom: 15.6, pitch: this.tilted ? TILT : 0, bearing: this.tilted ? -20 : 0, padding, duration: calm() ? 0 : 900 });
     else this.fit([[option.lon, option.lat], ...option.routes.flat().flatMap((p) => p.points)], padding);
+  }
+
+  /** 쏙이가 출발지를 가리는 자리에서는 숨는다. */
+  private seat(): void {
+    const sitter = this.meeting?.getElement().querySelector<HTMLElement>('.sitter');
+    if (!sitter) return;
+    const box = sitter.getBoundingClientRect(), near = 9;
+    sitter.classList.toggle('away', this.starts.some((m) => {
+      const s = m.getElement().getBoundingClientRect(), x = s.x + s.width / 2, y = s.y + s.height / 2;
+      return x > box.left - near && x < box.right + near && y > box.top - near && y < box.bottom + near;
+    }));
   }
 
   clearResult(): void {

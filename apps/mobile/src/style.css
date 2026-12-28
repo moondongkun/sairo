@@ -88,6 +88,7 @@ a { color: inherit; text-decoration: none; }
 .meeting { padding: 7px 14px; border-radius: 18px; background: var(--label); color: var(--page); font-weight: 600; font-size: 16px; }
 /* 쏙이가 이름표 뒤에서 고개를 내민다. 누르는 자리는 가리지 않는다. */
 .sitter { position: absolute; z-index: -1; left: 50%; bottom: calc(100% - 9px); width: 60px; height: 60px; margin-left: -30px; pointer-events: none; animation: peek 0.45s 0.25s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
+.sitter.away { visibility: hidden; }
 @keyframes peek { from { transform: translateY(75%); } }
 .clock { position: fixed; inset: auto 0 calc(48px + env(safe-area-inset-bottom)); text-align: center; color: var(--label); pointer-events: none; text-shadow: 0 0 16px var(--map), 0 0 4px var(--map); }
 .clock strong { display: block; font-size: 64px; line-height: 1.1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }

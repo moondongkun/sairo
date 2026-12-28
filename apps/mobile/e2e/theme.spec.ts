@@ -52,3 +52,16 @@ test('만나는 곳 이름표에 쏙이가 앉아 있다', async ({ page }) => {
   expect(b.y + b.height).toBeGreaterThan(a.y);
   expect(b.y).toBeLessThan(a.y - 40);
 });
+
+test('쏙이는 출발지를 가리지 않고, 가까이 보면 다시 나온다', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 659 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  await choose(page, 0, '사당역');
+  await choose(page, 1, '왕십리역');
+  await find(page);
+  const sitter = page.locator('.sitter');
+  await expect(sitter).toBeHidden();
+  await page.getByRole('button', { name: '장소 가까이 보기' }).click();
+  await expect(sitter).toBeVisible();
+});
