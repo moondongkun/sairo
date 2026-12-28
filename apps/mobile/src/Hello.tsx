@@ -5,7 +5,7 @@ const draw = (box: string, inner: string) => ({ __html: `<svg xmlns="http://www.
 const FACE = draw('-70 -70 140 125', head('open', ACCENT)), BLINK = draw('-70 -70 140 125', head('shut', ACCENT));
 const NECK = draw('-34 0 68 700', neck(720)), PAW = draw('-17 -20 34 40', paw(0, 0));
 /** 틈을 비집고 나오는 데 걸리는 시간, 벽이 열리는 시간, 지도를 기다리는 가장 긴 시간(ms) */
-const SQUEEZE = 1500, OPEN = 650, LONGEST = 7000;
+const SQUEEZE = 2100, OPEN = 650, LONGEST = 7000;
 
 /** 앱을 여는 화면. 지도를 불러오는 동안 쏙이가 두 벽 사이를 비집고 나오고, 다 되면 벽이 열린다. 누르면 바로 넘어간다. */
 export function Hello({ ready, gone }: { ready: boolean; gone: () => void }) {

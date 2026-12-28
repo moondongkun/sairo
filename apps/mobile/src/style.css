@@ -96,15 +96,15 @@ a { color: inherit; text-decoration: none; }
 .hello .left { --d: -1; }
 .hello .right { --d: 1; }
 .hello > .gap { position: absolute; inset: 0 25%; }
-.hello .wall { position: absolute; top: 0; bottom: 0; width: 50%; transform: translateX(calc(var(--d) * 48px)); animation: push 1.4s both; }
+.hello .wall { position: absolute; top: 0; bottom: 0; width: 50%; transform: translateX(calc(var(--d) * 48px)); animation: push 2s ease-in-out both; }
 .hello .wall.left { left: 0; }
 .hello .wall.right { right: 0; }
-.hello .neck { position: absolute; left: 50%; top: var(--y); width: 106px; margin-left: -53px; animation: rise 1.4s both; }
-.hello .face { position: absolute; left: 50%; top: var(--y); width: 218px; margin: -109px 0 0 -109px; }
-.hello .face > div { animation: squeeze 1.4s both, tilt 2.6s 1.6s ease-in-out infinite; }
-.hello .blink { position: absolute; inset: 0; opacity: 0; animation: blink 2.6s 1.2s infinite; }
-.hello .paw { position: absolute; left: 50%; top: calc(var(--y) + 62px); width: 53px; margin-left: -26px; transform: translateX(calc(var(--d) * 64px)); animation: grab 1.4s both; }
-.hello .paw span { display: block; animation: reach 0.3s 0.1s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
+.hello .neck { position: absolute; left: 50%; top: var(--y); width: 106px; margin-left: -53px; animation: rise 2s ease-out both; }
+.hello .face { position: absolute; left: 50%; top: var(--y); width: 218px; margin: -109px 0 0 -109px; animation: slit 2s ease-in-out both; }
+.hello .face > div { transform-origin: 50% 80%; animation: emerge 2s ease-in-out both, tilt 3.4s 2.1s ease-in-out infinite; }
+.hello .blink { position: absolute; inset: 0; opacity: 0; animation: blink 2.6s -1.55s infinite; }
+.hello .paw { position: absolute; left: 50%; top: calc(var(--y) + 62px); width: 53px; margin-left: -26px; transform: translateX(calc(var(--d) * 64px)); animation: grab 2s ease-in-out both; }
+.hello .paw span { display: block; animation: reach 0.35s 0.05s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
 .hello p { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(56px + env(safe-area-inset-bottom)); text-align: center; pointer-events: none; }
 .hello p { color: #0b3b32; font-size: 16px; font-weight: 600; }
 .hello p::before { content: ''; position: absolute; z-index: -1; inset: -9px calc(50% - 98px); border-radius: 22px; background: #fff; }
@@ -112,12 +112,14 @@ a { color: inherit; text-decoration: none; }
 .hello.leave .gap, .hello.leave p { opacity: 0; }
 .hello.leave .wall { animation: part 0.65s cubic-bezier(0.6, 0, 0.3, 1) both; }
 .hello.leave :is(.face, .neck, .paw) { animation: hop 0.6s cubic-bezier(0.5, 0, 0.8, 0.6) both; }
-@keyframes push { 0%, 8% { transform: none; } 18% { transform: translateX(calc(var(--d) * 5px)); } 26% { transform: translateX(calc(var(--d) * 2px)); } 38% { transform: translateX(calc(var(--d) * 11px)); } 48% { transform: translateX(calc(var(--d) * 7px)); } 70% { transform: translateX(calc(var(--d) * 60px)); } 84% { transform: translateX(calc(var(--d) * 45px)); } 100% { transform: translateX(calc(var(--d) * 48px)); } }
-@keyframes grab { 0%, 8% { transform: translateX(calc(var(--d) * 16px)); } 18% { transform: translateX(calc(var(--d) * 21px)); } 26% { transform: translateX(calc(var(--d) * 18px)); } 38% { transform: translateX(calc(var(--d) * 27px)); } 48% { transform: translateX(calc(var(--d) * 23px)); } 70% { transform: translateX(calc(var(--d) * 76px)); } 84% { transform: translateX(calc(var(--d) * 61px)); } 100% { transform: translateX(calc(var(--d) * 64px)); } }
-@keyframes squeeze { 0%, 26% { transform: translateY(30px) scale(0, 0.9); } 38% { transform: translateY(8px) scale(0.13, 1.12); } 48% { transform: translateY(12px) scale(0.1, 1.08); } 70% { transform: translateY(-8px) scale(1.1, 0.92); } 84% { transform: scale(0.95, 1.05); } 100% { transform: none; } }
-@keyframes rise { 0%, 24% { transform: translateY(70vh); } 40% { transform: none; } }
+@keyframes push { 0% { transform: translateX(calc(var(--d) * 0px)); } 14% { transform: translateX(calc(var(--d) * 0px)); } 26% { transform: translateX(calc(var(--d) * 17px)); } 34% { transform: translateX(calc(var(--d) * 14px)); } 46% { transform: translateX(calc(var(--d) * 18px)); } 52% { transform: translateX(calc(var(--d) * 15px)); } 68% { transform: translateX(calc(var(--d) * 54px)); } 80% { transform: translateX(calc(var(--d) * 46px)); } 100% { transform: translateX(calc(var(--d) * 48px)); } }
+@keyframes grab { 0% { transform: translateX(calc(var(--d) * 16px)); } 14% { transform: translateX(calc(var(--d) * 16px)); } 26% { transform: translateX(calc(var(--d) * 33px)); } 34% { transform: translateX(calc(var(--d) * 30px)); } 46% { transform: translateX(calc(var(--d) * 34px)); } 52% { transform: translateX(calc(var(--d) * 31px)); } 68% { transform: translateX(calc(var(--d) * 70px)); } 80% { transform: translateX(calc(var(--d) * 62px)); } 100% { transform: translateX(calc(var(--d) * 64px)); } }
+/* 틈으로 보이는 만큼만 얼굴을 보이다가, 벽을 민 뒤에는 벽 앞으로 다 나온다. */
+@keyframes slit { 0% { clip-path: inset(-40px 109px); } 14% { clip-path: inset(-40px 109px); } 26% { clip-path: inset(-40px 92px); } 34% { clip-path: inset(-40px 95px); } 46% { clip-path: inset(-40px 91px); } 52% { clip-path: inset(-40px 94px); } 68% { clip-path: inset(-40px 55px); } 80% { clip-path: inset(-40px -16px); } 100% { clip-path: inset(-40px -16px); } }
+@keyframes emerge { 0%, 26% { transform: translate(-40px, 6px) scale(0.94); } 48% { transform: translate(-40px, 6px) scale(0.94); } 64% { transform: translate(0, 4px) scale(0.95); } 80% { transform: translate(0, -7px) scale(1.03); } 100% { transform: none; } }
+@keyframes rise { 0%, 14% { transform: translateY(70vh); } 28% { transform: none; } }
 @keyframes reach { from { transform: scale(0); } }
-@keyframes tilt { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes tilt { 25% { transform: rotate(-3deg); } 75% { transform: rotate(3deg); } }
 @keyframes blink { 0%, 90%, 100% { opacity: 0; } 92%, 97% { opacity: 1; } }
 @keyframes part { from { transform: translateX(calc(var(--d) * 48px)); } to { transform: translateX(calc(var(--d) * 101%)); } }
 @keyframes hop { 25% { translate: 0 -26px; } to { translate: 0 100vh; } }
