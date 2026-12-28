@@ -29,7 +29,7 @@ const at = (x: number, y: number, inner: string, turn = 0, size = 1) => `<g tran
 /** 가장자리를 잡은 앞발 */
 export const paw = (x: number, y: number, turn = 0) => at(x, y, shape('M-13 8V-3A13 13 0 0 1 13 -3V8A13 9 0 0 1 -13 8Z') + line('M-4.500 9V14M4.500 9V14', 3), turn);
 
-export const ACCENT = '#ff8a3d';
+export const ACCENT = '#f0443a';
 
 /** 자세마다의 그림. 160×160 안에 그린다. */
 const DRAW: Record<Pose, (accent: string) => string> = {
@@ -48,7 +48,7 @@ const DRAW: Record<Pose, (accent: string) => string> = {
 
 export const cat = (pose: Pose, accent = ACCENT) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" aria-hidden="true">${DRAW[pose](accent)}</svg>`;
 
-export const WALLS = ['#3cc4b2', '#17a08f', '#0a5a51'] as const;
+export const WALLS = ['#a5ead8', '#74d6bf', '#2a8f7b'] as const;
 /** 앱 아이콘. 왼쪽과 오른쪽 벽 사이로 쏙 나온 고양이. 1024×1024 밖까지 그려 어떤 모양으로 잘라도 빈 곳이 없다. */
 export const WALL = `<rect x="-400" y="-400" width="912" height="1824" fill="${WALLS[0]}"/><rect x="512" y="-400" width="912" height="1824" fill="${WALLS[1]}"/><rect x="350" y="-400" width="324" height="1824" fill="${WALLS[2]}"/>`;
 export const SQUEEZED = at(512, 520, shape('M-31 180V30H31V180Z') + at(0, -2, head('open', ACCENT)) + paw(-41, 56) + paw(41, 56), 0, 5.4);
