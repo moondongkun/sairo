@@ -41,6 +41,7 @@ const ready = (async () => {
   const city = decodeTransit(new Uint8Array(lines));
   // 도시 사이 노선을 못 읽어도 도시 안에서는 쓸 수 있다.
   const between: Intercity | null = await fetch(new URL('/data/intercity.json', self.location.origin)).then((r) => r.json()).catch(() => null);
+  if (between) nameStations(between);
   transit = new TransitFinder(between ? withIntercity(city, between) : city, venues);
   hops = findHops();
   incoming = buildIncoming(g.n, g.tail, g.head, g.forward, g.backward);
@@ -48,6 +49,10 @@ const ready = (async () => {
   const track: Tracks = await fetch(new URL('/data/rails.bin', self.location.origin)).then((r) => new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).json()).catch(() => ({ names: {}, lines: [] }));
   post({ type: 'ready', places, rails: rails(track) });
 })();
+/** 장소 자료의 역 이름이 틀리면 열차 자료의 이름을 쓴다. KTX가 서는 김천구미역이 김천역으로 적혀 있다. */
+function nameStations({ stops }: Intercity): void {
+  for (const [name, lon, lat] of stops) if (name.endsWith('역')) for (const v of venues) if (v.name.endsWith('역') && meters(lon * 1e5, lat * 1e5, v.x * 1e5, v.y * 1e5) < 60) v.name = name;
+}
 ready.catch((e) => post({ type: 'failed', message: String(e) }));
 /** 걷는 길은 빛을 그릴 때만 필요하므로, 사람들이 출발지를 고르는 동안 준비한다. */
 const streets = ready.then(() => new Promise<number>((done) => setTimeout(() => {
@@ -211,12 +216,14 @@ function ways({ from, to }: WayRequest): Ways {
   return { transit: found && legs ? { minutes: found.time / 600, meters: length(legs.flatMap((l) => l.points)), legs } : null, car, walk: foot && whole('walk', foot.time, foot.points) };
 }
 
-/** 역에서 바로 타는 것처럼 30m도 걷지 않는 구간은 옆 구간에 합친다. 전체 시간은 그대로다. */
-function dropShortWalks(legs: { kind: string; minutes: number; points: [number, number][] }[]): void {
+/** 역에서 바로 타는 것처럼 30m도 걷지 않는 구간은 옆 구간에 합친다. 승강장까지 그린 길은 남기고, 전체 시간은 그대로다. */
+function dropShortWalks(legs: { kind: string; minutes: number; points: [number, number][]; spots: [number, number][] }[]): void {
   for (let i = legs.length - 1; i >= 0 && legs.length > 1; i--) {
-    const [x, y] = legs[i].points[0], [u, v] = legs[i].points.at(-1)!;
+    const [x, y] = legs[i].spots[0], [u, v] = legs[i].spots.at(-1)!;
     if (legs[i].kind !== 'walk' || Math.hypot((x - u) * Math.cos((y * Math.PI) / 180), y - v) * 111_195 >= 30) continue;
-    (legs[i + 1] ?? legs[i - 1]).minutes += legs[i].minutes;
+    const beside = legs[i + 1] ?? legs[i - 1];
+    beside.minutes += legs[i].minutes;
+    beside.points = legs[i + 1] ? [...legs[i].points, ...beside.points] : [...beside.points, ...legs[i].points];
     legs.splice(i, 1);
   }
 }
