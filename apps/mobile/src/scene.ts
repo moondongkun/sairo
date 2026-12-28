@@ -4,9 +4,10 @@ import type { Feature, Geometry } from 'geojson';
 import type { Place } from '@sairo/engine';
 import type { Found, Option, Rails, Spot, Way } from './protocol';
 import { ColumnLayer, columnScale } from './columns';
+import { cat } from './cat';
 import { lineColor, lineName, mapColor } from './lines';
-import { WaveLayer } from './wave';
 import { coat, ground, MARKS, tone, WALK, type Theme } from './theme';
+import { WaveLayer } from './wave';
 
 setWorkerUrl(mapWorker);
 
@@ -54,12 +55,12 @@ async function loadStyle(theme: Theme, contrast: boolean): Promise<StyleSpecific
         layer.layout['text-field'] = ['coalesce', ['get', 'name:ko'], ['get', 'name']];
         delete layer.layout['icon-image'];
       }
-    }
       layer.paint = { 'text-halo-width': 1.2 };
+    }
     layer.paint = { ...layer.paint, ...Object.fromEntries(coat(layer, g)) } as never;
   }
-}
   return style;
+}
 
 /** 지도에 그려진 점을 장소로 바꾼다. */
 function see(source: string, { properties, geometry: g }: { properties: Record<string, unknown> | null; geometry: Geometry }): Seen | null {
@@ -184,8 +185,8 @@ export class Scene {
       this.map.addLayer({ id: 'ruler', type: 'line', source: 'ruler', layout, paint: { 'line-width': 3, 'line-dasharray': [1, 1.6] } });
       this.map.addLayer({ id: 'ruler-dots', type: 'circle', source: 'ruler', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': '#fff', 'circle-radius': 6, 'circle-stroke-color': '#0071eb', 'circle-stroke-width': 3 } });
       this.map.addLayer(this.columns);
-      this.map.on('moveend', () => this.drawColumns());
       this.dress();
+      this.map.on('moveend', () => this.drawColumns());
       this.map.on('zoom', () => { if (this.tilted && this.chosen) this.meeting?.setOffset(this.above(this.chosen)); });
       this.map.on('idle', () => this.onRest?.());
       done();
@@ -500,6 +501,10 @@ export class Scene {
     const element = document.createElement('div');
     element.className = 'meeting';
     element.textContent = option.name;
+    const sitter = document.createElement('div');
+    sitter.className = 'sitter';
+    sitter.innerHTML = cat('peek');
+    element.append(sitter);
     this.meeting = new Marker({ element, anchor: 'bottom', offset: this.above(option) }).setLngLat([option.lon, option.lat]).addTo(this.map);
     this.drawColumns();
     if (close) this.map.easeTo({ center: [option.lon, option.lat], zoom: 15.6, pitch: this.tilted ? TILT : 0, bearing: this.tilted ? -20 : 0, padding, duration: calm() ? 0 : 900 });

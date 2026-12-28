@@ -85,8 +85,11 @@ a { color: inherit; text-decoration: none; }
 .start.movable::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
 .pulse { width: 28px; height: 28px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, var(--label) 0 18%, transparent 70%); animation: pulse 1.2s ease-out both; }
 @keyframes pulse { from { transform: scale(0.4); opacity: 1; } to { transform: scale(9); opacity: 0; } }
-.meeting { padding: 7px 14px; border-radius: 18px; background: #fff; color: #000; font-weight: 600; font-size: 16px; }
-.clock { position: fixed; inset: auto 0 calc(48px + env(safe-area-inset-bottom)); text-align: center; color: #fff; pointer-events: none; text-shadow: 0 0 16px var(--night), 0 0 4px var(--night); }
+.meeting { padding: 7px 14px; border-radius: 18px; background: var(--label); color: var(--page); font-weight: 600; font-size: 16px; }
+/* 쏙이가 이름표 뒤에서 고개를 내민다. 누르는 자리는 가리지 않는다. */
+.sitter { position: absolute; z-index: -1; left: 50%; bottom: calc(100% - 9px); width: 60px; height: 60px; margin-left: -30px; pointer-events: none; animation: peek 0.45s 0.25s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
+@keyframes peek { from { transform: translateY(75%); } }
+.clock { position: fixed; inset: auto 0 calc(48px + env(safe-area-inset-bottom)); text-align: center; color: var(--label); pointer-events: none; text-shadow: 0 0 16px var(--map), 0 0 4px var(--map); }
 .clock strong { display: block; font-size: 64px; line-height: 1.1; font-weight: 700; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 .clock button { display: block; margin: 12px auto 0; padding: 0 22px; border-radius: 24px; color: var(--label); background: var(--float); box-shadow: var(--lift); pointer-events: auto; text-shadow: none; }
 .aim { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border: 4px solid #fff; border-radius: 50%; pointer-events: none; }
@@ -236,6 +239,9 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 .row .secondary:not(:only-child) { flex: 0 1 auto; padding: 0 20px; }
 .plain { flex: none; padding: 0 8px; color: var(--tint); }
 .plain.small { margin-top: -14px; min-height: 44px; font-size: 14px; color: var(--second); }
+.cat { flex: none; width: 64px; height: 64px; }
+.cat svg, .sitter svg { display: block; }
+.note-cat, .arrived { display: flex; align-items: center; gap: 8px; }
 .message { padding: 0 4px; font-size: 15px; line-height: 1.45; color: var(--red); }
 .message[role='status'] { color: var(--second); }
 .note { padding: 0 4px; font-size: 13px; line-height: 1.45; color: var(--second); }
@@ -320,5 +326,5 @@ h1 { padding: 0 4px; font-size: 26px; line-height: 1.2; font-weight: 700; letter
 @media (prefers-reduced-motion: reduce) {
   .times i, .segments span, .switch input, .switch input::before { transition: none; }
   .pulse { display: none; }
-  .pin div { animation: none; }
+  .pin div, .sitter { animation: none; }
 }

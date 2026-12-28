@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { cat } from './cat';
 import { Icon } from './Icon';
 import { lineName } from './lines';
 import { distance, distanceBetween, duration } from './places';
@@ -67,7 +68,7 @@ export function Guide({ way, to, show, me }: { way: Way; to: string; show: (step
               : <p>{leg.from}에서 {leg.stops.length > 2 && leg.kind !== 'train' ? `${leg.stops[1]} 방면으로 ` : ''}타서 <b>{leg.to}</b>에서 내려요</p>}
             {leg.kind !== 'walk' && leg.kind !== 'train' && leg.stops.length > 2 && <p className="rest">{rest <= 1 ? '다음에 내려요' : `${rest}번째 ${leg.kind === 'bus' ? '정류장' : '역'}에서 내려요`}</p>}
           </>
-        ) : <h2>{to}에 도착했어요</h2>}
+        ) : <div className="arrived"><span className="cat" dangerouslySetInnerHTML={{ __html: cat('found') }} /><h2>{to}에 도착했어요</h2></div>}
       </div>
       {leg && (
         <>

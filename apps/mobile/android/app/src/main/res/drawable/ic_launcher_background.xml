@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 고양이가 들어간 두 벽. tools/build-icon/build-icon.ts가 만든다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+<group android:translateX="18" android:translateY="18" android:scaleX="0.0703125" android:scaleY="0.0703125">
+<path android:pathData="M-400,-400h912v1824h-912Z" android:fillColor="#3cc4b2" />
+<path android:pathData="M512,-400h912v1824h-912Z" android:fillColor="#17a08f" />
+<path android:pathData="M350,-400h324v1824h-324Z" android:fillColor="#0a5a51" />
+</group>
+</vector>

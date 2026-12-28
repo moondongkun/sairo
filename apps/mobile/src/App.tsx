@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { Guide } from './Guide';
 import { Icon, type IconName } from './Icon';
 import { feeFor, loadParking, lotsNear, opening, today, won, type Lot } from './parking';
-import { Help, SettingsPage } from './Pages';
+import { Help, Note, SettingsPage } from './Pages';
 import { distance, duration, fun, hotNear, kakaoMap, kakaoWay, locate, naverReviews, near, region } from './places';
 import type { AddressRequest, Found, Mode, Problem, Rails, Reply, Request, Spot, Travel, WayRequest, Ways } from './protocol';
 import { loadSaved, loadSettings, removeSpot, saveSettings, saveSpot } from './saved';
@@ -486,7 +486,7 @@ export function App() {
                 </button>
               </>
             )}
-            {(message || broken) && <p className="message" role="alert">{broken ? '도로 데이터를 읽지 못했어요. 앱을 다시 열어 주세요.' : message}</p>}
+            {(message || broken) && <Note pose="lost" role="alert">{broken ? '도로 데이터를 읽지 못했어요. 앱을 다시 열어 주세요.' : message}</Note>}
             {(!low || ready) && <button className="primary" disabled={!ready} onClick={find}>{places || broken ? '중간지점 찾기' : '전국 도로 불러오는 중'}</button>}
           </>
         )}
@@ -558,7 +558,7 @@ export function App() {
                 {way && travel === 'transit' && way.legs.some((l) => l.kind === 'train' || l.kind === 'coach') && <p className="note">열차와 시외버스 시간은 평균으로 짐작한 값이에요. 출발 시각은 예매 앱에서 확인해 주세요.</p>}
                 {way && travel === 'car' && driving}
                 {way && travel === 'transit' && <button className="primary" onClick={() => open('guide')}>길 안내 시작</button>}
-                {ways && !way && <p className="message">{travel === 'walk' ? '걸어가기에는 너무 멀거나 이어진 길이 없어요.' : travel === 'transit' ? '대중교통으로 갈 수 없어요. 자동차로 확인해 주세요.' : '도로로 이어지지 않는 곳이에요.'}</p>}
+                {ways && !way && <Note pose="lost">{travel === 'walk' ? '걸어가기에는 너무 멀거나 이어진 길이 없어요.' : travel === 'transit' ? '대중교통으로 갈 수 없어요. 자동차로 확인해 주세요.' : '도로로 이어지지 않는 곳이에요.'}</Note>}
                 {route.from && route.to && <a className="secondary" target="_blank" rel="noreferrer" href={kakaoWay(travel, route.from, route.to)}>카카오맵에서 열기</a>}
               </>
             )}

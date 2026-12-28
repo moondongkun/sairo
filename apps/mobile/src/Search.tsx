@@ -1,6 +1,7 @@
 import { parseAddress, parseLot, type AddressHit, type Place } from '@sairo/engine';
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from './Icon';
+import { Note } from './Pages';
 import { locate, near, region } from './places';
 import type { Spot } from './protocol';
 import { addRecent, loadRecent, loadSaved, removeSpot } from './saved';
@@ -61,6 +62,7 @@ export function Search({ places, color, label, choose, pick, address, who, renam
       )}
       {status && <p className="message" role="status">{status}</p>}
       <div className="lists">
+        {q && !looking && !hits.length && !results.length && !mine.length && <Note pose="lost">{asked && !found.hits ? '주소 자료를 읽지 못했어요. 가까운 역이나 동네 이름으로 찾아 주세요.' : `‘${text}’ 검색 결과가 없어요. 주소나 가까운 역, 동네 이름으로 찾아 주세요.`}</Note>}
         {mine.length > 0 && (
           <ul className="saved group" aria-label="저장한 장소">
             {mine.map((s) => (
@@ -94,7 +96,6 @@ export function Search({ places, color, label, choose, pick, address, who, renam
         )}
       </div>
       {hits.some((h) => h.match !== 'exact') && asked!.main > 0 && pick && <p className="note">위치가 조금 다를 수 있어요. 고른 다음 지도에서 점을 끌어 맞출 수 있어요.</p>}
-      {q && !looking && !hits.length && !results.length && !mine.length && <p className="message">{asked && !found.hits ? '주소 자료를 읽지 못했어요. 가까운 역이나 동네 이름으로 찾아 주세요.' : `‘${text}’ 검색 결과가 없어요. 주소나 가까운 역, 동네 이름으로 찾아 주세요.`}</p>}
     </section>
   );
 }

@@ -18,7 +18,13 @@ The search runs on the phone. Starting points never leave the device, and the ap
 
 | Who starts where | Search in progress | Bus and subway | Subway and car together | 3D map |
 | :---: | :---: | :---: | :---: | :---: |
-| <img src="docs/readme/start.png" alt="Three people entered, two by transit and one by car" width="190" /> | <img src="docs/readme/search.png" alt="Coloured light spreading from each start along roads and subway lines" width="190" /> | <img src="docs/readme/transit-result.png" alt="Two people meeting at 신림역 by line 2 in 23 and 25 minutes" width="190" /> | <img src="docs/readme/mixed-result.png" alt="Three people meeting at 건대입구역, two by subway and one by car" width="190" /> | <img src="docs/readme/three.png" alt="Tilted map with a column of light at each place, taller where there is more to do" width="190" /> |
+| <img src="docs/readme/start.png" alt="Three people entered, two by transit and one by car" width="190" /> | <img src="docs/readme/search.png" alt="Colour spreading from each start along roads and subway lines" width="190" /> | <img src="docs/readme/transit-result.png" alt="Two people meeting at 신림역 by line 2 in 23 and 25 minutes" width="190" /> | <img src="docs/readme/mixed-result.png" alt="Three people meeting at 건대입구역, two by subway and one by car" width="190" /> | <img src="docs/readme/three.png" alt="Tilted map with a column of light at each place, taller where there is more to do" width="190" /> |
+
+## Ssoki
+
+<img src="docs/readme/mascot.png" alt="Ssoki the white cat: app icon, six poses and colours" width="560" />
+
+쏙이 (Ssoki) is a white cat that gets to the middle first and waits for everyone. It fits into any gap and never takes sides. `CHROMIUM=<path, optional> node tools/build-icon/build-icon.ts` draws the app icons and this sheet from `apps/mobile/src/cat.ts`.
 
 ## Features
 
@@ -35,6 +41,7 @@ The search runs on the phone. Starting points never leave the device, and the ap
 - **Parking for drivers:** car parks within 1 km of the place, with the price for 1, 2 and 4 hours. Mostly public car parks, and no live availability.
 - **Links out:** driving guidance in Kakao Map and restaurant reviews in Naver Map.
 - **Offline:** the road and transit networks ship inside the app. Without a network the app draws its own roads instead of the background map.
+- **Light and dark:** a white map and a dark grey one. The app follows the device, or you choose in settings.
 - **Accessibility:** text contrast of at least 4.5:1, a high-contrast mode (7:1, with a number for each person), large touch targets, screen-reader labels, and no animation when reduced motion is on.
 
 ## How It Works

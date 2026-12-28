@@ -1,6 +1,12 @@
 import { useState, type ReactNode } from 'react';
+import { cat, type Pose } from './cat';
 import { Icon } from './Icon';
 import { clearRecent, loadRecent, type Settings } from './saved';
+
+/** 쏙이가 함께 나오는 안내 */
+export function Note({ pose, role, children }: { pose: Pose; role?: string; children: ReactNode }) {
+  return <div className="note-cat"><span className="cat" dangerouslySetInnerHTML={{ __html: cat(pose) }} /><p className="message" role={role}>{children}</p></div>;
+}
 
 /** 화면을 다 쓰는 안내와 설정 */
 function Page({ title, children }: { title: string; children: ReactNode }) {
@@ -73,17 +79,17 @@ export function SettingsPage({ settings, change, help }: { settings: Settings; c
         <Switch label="지하철 노선" detail="지도 위에 노선을 색으로 그려요." checked={settings.rails} change={(rails) => change({ ...settings, rails })} />
       </div>
       <h2 className="section">화면</h2>
+      <fieldset className="segments" aria-label="테마">
+        {([['system', '기기 설정'], ['light', '밝게'], ['dark', '어둡게']] as const).map(([value, label]) => (
+          <label key={value}><input type="radio" name="theme" checked={settings.theme === value} onChange={() => change({ ...settings, theme: value })} /><span>{label}</span></label>
+        ))}
+      </fieldset>
       <div className="group">
         <Switch label="고대비" detail="글자와 지도를 더 또렷하게 하고, 사람마다 번호를 붙여요." checked={settings.contrast} change={(contrast) => change({ ...settings, contrast })} />
       </div>
       <h2 className="section">내 정보</h2>
       <div className="group">
         <button className="link" disabled={!recent} onClick={() => { clearRecent(); setRecent(0); }}>{recent ? '최근 검색 지우기' : '최근 검색이 없어요'}</button>
-      <fieldset className="segments" aria-label="테마">
-        {([['system', '기기 설정'], ['light', '밝게'], ['dark', '어둡게']] as const).map(([value, label]) => (
-          <label key={value}><input type="radio" name="theme" checked={settings.theme === value} onChange={() => change({ ...settings, theme: value })} /><span>{label}</span></label>
-        ))}
-      </fieldset>
       </div>
       <p className="note">출발지, 저장한 장소, 최근 검색은 이 기기에만 있어요. 네이버 지도나 카카오맵을 열 때만 고른 장소와 길이 그쪽으로 전해져요.</p>
       <p className="note">지도와 가게 정보는 OpenStreetMap, 놀거리는 서울시 상권분석서비스, 주소는 소상공인시장진흥공단 상가정보와 한국승강기안전공단 건물 좌표, 한국부동산원 공동주택 단지 식별정보, 전국CCTV표준데이터, 주차장은 전국주차장정보표준데이터로 만들었어요.</p>
