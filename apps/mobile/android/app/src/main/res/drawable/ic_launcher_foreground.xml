@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 두 빛이 길을 따라와 만나는 곳이 희게 빛난다 -->
+<!-- 까치가 두 길이 만나는 다리 위에 앉아 있다. apps/mobile/public/icon.svg와 같은 그림 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M31,38 V49 Q31,61 43,61 H54" android:strokeColor="#FF6A5C" android:strokeWidth="7" android:strokeLineCap="round" />
-    <path android:pathData="M77,38 V49 Q77,61 65,61 H54" android:strokeColor="#3FB4FF" android:strokeWidth="7" android:strokeLineCap="round" />
-    <path android:pathData="M54,50 a11,11 0 1,0 0.01,0 z" android:fillColor="#FFFFFF" />
+    <group android:scaleX="0.065" android:scaleY="0.065" android:translateX="20.72" android:translateY="21.72">
+        <path android:pathData="M166,446a346,346 0 1,0 692,0a346,346 0 1,0 -692,0Z" android:fillColor="#FFD66B" />
+        <path android:pathData="M176,858Q334,726 512,726" android:strokeColor="#FF6A5C" android:strokeWidth="68" android:strokeLineCap="round" />
+        <path android:pathData="M848,858Q690,726 512,726" android:strokeColor="#3FB4FF" android:strokeWidth="68" android:strokeLineCap="round" />
+        <path android:pathData="M470,580L258,684Q226,698 236,664L366,410Z" android:fillColor="#101D33" />
+        <path android:pathData="M352,480C352,352 446,300 536,300C552,230 610,192 672,204C732,216 766,266 760,322L834,354Q844,360 832,366L752,388C744,444 718,484 702,524C674,626 600,684 516,680C422,676 352,594 352,480Z" android:fillColor="#101D33" />
+        <path android:pathData="M672,436C710,528 640,656 516,654C470,652 438,626 428,600C540,604 622,546 672,436Z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M388,456C438,396 542,402 604,444C582,538 480,588 366,566C370,524 372,494 388,456Z" android:fillColor="#3FB4FF" />
+        <path android:pathData="M649,290a27,27 0 1,0 54,0a27,27 0 1,0 -54,0Z" android:fillColor="#FFFFFF" />
+        <path android:pathData="M669,290a14,14 0 1,0 28,0a14,14 0 1,0 -28,0Z" android:fillColor="#101D33" />
+        <path android:pathData="M484,668V716M562,664V716" android:strokeColor="#101D33" android:strokeWidth="22" android:strokeLineCap="round" />
+    </group>
 </vector>

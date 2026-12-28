@@ -1,3 +1,5 @@
+<p align="center"><img src="apps/mobile/public/icon.svg" width="112" alt="" /></p>
+
 <h1 align="center">사이로 · Sairo</h1>
 
 <p align="center"><strong>우리 사이로 모여요.</strong><br />Finds the fairest place in Korea for a group to meet, by bus, subway or car.</p>
@@ -28,7 +30,7 @@ The search runs on the phone. Starting points never leave the device, and the ap
 - **Address search:** type a road-name address such as 진관4로 48-8, or a lot-number address such as 봉천동 1658-1, and start from there. The search runs on the phone. A number missing from the data is placed between its neighbours and labelled as an estimate. See [docs/address.md](docs/address.md).
 - **Names:** give each person a name, shown on the map, in the result and in directions. Names stay in memory and are gone when the app closes.
 - **Exact starting points:** press and hold the map to start from there, drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
-- **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
+- **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines drawn along the real tracks, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
 - **Step-by-step transit guidance:** pick one of the people and follow their route: walk, board, get off. With location permission it moves to the next step by itself; the location stays on the phone.
 - **Parking for drivers:** car parks within 1 km of the place, with the price for 1, 2 and 4 hours. Mostly public car parks, and no live availability.
 - **Links out:** driving guidance in Kakao Map and restaurant reviews in Naver Map.
