@@ -31,17 +31,19 @@ export interface Found {
 export type Problem = { kind: 'no-route' } | { kind: 'off-road' | 'no-stop'; index: number };
 
 /** 두 곳 사이를 한 가지 수단으로 가는 길 */
-export interface Way { minutes: number; meters: number; legs: { kind: 'walk' | 'subway' | 'bus' | 'train' | 'coach' | 'car'; line: string; from: string; to: string; minutes: number; /** 타는 동안 서는 곳 */ stops: string[]; points: [number, number][] }[] }
+export interface Way { minutes: number; meters: number; legs: { kind: 'walk' | 'subway' | 'bus' | 'train' | 'coach' | 'car'; line: string; from: string; to: string; minutes: number; /** 타는 동안 서는 곳 */ stops: string[]; /** 지도에 그릴 선 */ points: [number, number][]; /** 서는 곳의 위치. 걷기와 자동차는 양 끝이다 */ spots: [number, number][] }[] }
 /** 수단마다 가는 길. 갈 수 없으면 null */
 export type Ways = Record<Travel, Way | null>;
 export type Travel = Mode | 'walk';
 export interface WayRequest { id: number; from: Spot; to: Spot }
 
 export interface Rails {
-  /** 노선마다 역을 차례로 이은 길 */
+  /** 노선마다 선로를 따라가는 길 */
   lines: { line: string; paths: [number, number][][] }[];
-  /** 역마다 지나는 노선 */
-  stops: (Spot & { lines: string[] })[];
+  /** 노선이 역에 서는 자리. 갈아타는 역은 노선마다 하나씩 있다. */
+  stops: (Spot & { line: string; change: boolean })[];
+  /** 갈아타는 역에서 서는 자리끼리 잇는 선 */
+  joins: [number, number][][];
 }
 export interface AddressRequest { id: number; address: string }
 

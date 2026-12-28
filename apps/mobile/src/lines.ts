@@ -46,6 +46,11 @@ const LINES: [name: RegExp, color: string, badge: string][] = [
 const find = (line: string) => LINES.find(([name]) => name.test(line));
 export const known = (line: string) => !!find(line);
 export const lineColor = (line: string) => find(line)?.[1] ?? '#8f9db8';
+/** 밤 지도에 그릴 색. 지도의 푸른 회색을 섞어 구분은 되면서 튀지 않게 한다. */
+export function mapColor(line: string): string {
+  const n = parseInt(lineColor(line).slice(1), 16), mix = (shift: number, night: number) => Math.round(((n >> shift) & 255) * 0.58 + night * 0.42).toString(16).padStart(2, '0');
+  return `#${mix(16, 0x74)}${mix(8, 0x84)}${mix(0, 0xa6)}`;
+}
 /** 이름표에 쓰는 짧은 이름 */
 export const lineName = (line: string) => find(line)?.[2] || line;
 /** 이름표 글자색. 바탕과 4.5:1 이상이 되는 쪽을 고른다. */

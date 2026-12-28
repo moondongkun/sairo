@@ -28,7 +28,7 @@ export function Guide({ way, to, show, me }: { way: Way; to: string; show: (step
       me(here.lon, here.lat);
       // 위치가 크게 흔들릴 때는 단계를 넘기지 않는다.
       if (!l || coords.accuracy > 200) return;
-      const [lon, lat] = l.points.at(-1)!;
+      const [lon, lat] = l.spots.at(-1)!;
       if (distanceBetween(here, { lon, lat }) > NEAR[l.kind]) return;
       navigator.vibrate?.(200);
       now.current++;
@@ -47,13 +47,13 @@ export function Guide({ way, to, show, me }: { way: Way; to: string; show: (step
     };
   }, []);
 
-  const end = leg && { lon: leg.points.at(-1)![0], lat: leg.points.at(-1)![1] };
+  const end = leg && { lon: leg.spots.at(-1)![0], lat: leg.spots.at(-1)![1] };
   const left = legs.slice(step).reduce((sum, l) => sum + l.minutes, 0);
   const next = legs[step + 1];
   // 탄 차가 지금 어느 정류장에 가까운지로 남은 수를 센다. 노선에서 멀면 세지 않는다.
   let rest = leg ? leg.stops.length - 1 : 0;
   if (leg && at && leg.kind !== 'walk') {
-    const gaps = leg.points.map(([lon, lat]) => distanceBetween(at, { lon, lat })), least = Math.min(...gaps);
+    const gaps = leg.spots.map(([lon, lat]) => distanceBetween(at, { lon, lat })), least = Math.min(...gaps);
     if (gaps.length === leg.stops.length && least < 1500) rest = leg.stops.length - 1 - gaps.indexOf(least);
   }
   return (

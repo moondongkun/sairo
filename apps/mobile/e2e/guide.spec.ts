@@ -37,6 +37,13 @@ test('구간의 끝에 닿으면 다음 단계로 넘어간다', async ({ page, 
   if (walking) await context.setGeolocation({ longitude: 127.02762, latitude: 37.49794 });
   else await page.getByRole('button', { name: '다음 단계' }).click();
   await expect(page.locator('.progress .done')).toHaveCount(1);
+  // 다음 역에 닿으면 남은 역이 하나 준다.
+  const around: Record<string, [number, number]> = { 역삼역: [127.0365, 37.5007], 교대역: [127.0141, 37.4934], 신논현역: [127.0253, 37.5045], 양재역: [127.0342, 37.4846] };
+  const toward = (await page.locator('.guide [role=status]').textContent())!.match(/(\S+역) 방면/)![1], rest = page.locator('.guide .rest');
+  const before = parseInt((await rest.textContent())!);
+  expect(before).toBeGreaterThan(1);
+  await context.setGeolocation({ longitude: around[toward][0], latitude: around[toward][1] });
+  await expect(rest).toHaveText(before === 2 ? '다음에 내려요' : `${before - 1}번째 역에서 내려요`);
 });
 
 test('차로 가는 사람이 있으면 주차장과 시간별 요금을 보여 준다', async ({ page }) => {

@@ -38,6 +38,8 @@ test('세 사람이어도 주차장이 첫 화면에 보인다', async ({ page }
   await choose(page, 2, '노원역');
   await setMode(page, 2, '자동차');
   await find(page);
+  // 네 번째 지도 단추가 시트에 가리지 않는다.
+  await page.getByRole('button', { name: '장소 가까이 보기' }).click({ trial: true, timeout: 5000 });
   const park = (await page.locator('.park').boundingBox())!, panel = (await page.locator('main.panel').boundingBox())!;
   expect(park.y + park.height).toBeLessThanOrEqual(panel.y + panel.height);
 });

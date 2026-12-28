@@ -106,7 +106,7 @@ export function App() {
       removeEventListener('popstate', back);
     };
   }, []);
-  const rails = useRef<Rails>({ lines: [], stops: [] });
+  const rails = useRef<Rails>({ lines: [], stops: [], joins: [] });
   const asked = useRef(0);
   const address = (text: string) => new Promise<AddressHit[] | null>((done) => {
     const w = worker.current!, id = ++asked.current;
@@ -413,10 +413,12 @@ export function App() {
             <button aria-pressed={three} aria-label="3D 지도" onClick={tilt}>{three ? '2D' : '3D'}</button>
             <button aria-label="현재 위치로 이동" onClick={goToMe}><Icon name="locate" /></button>
             <button aria-expanded={tools} aria-label="지도 도구" onClick={() => setTools(!tools)}><Icon name="layers" /></button>
-            {view === 'result' && (
-              <button aria-pressed={close} aria-label="장소 가까이 보기" onClick={() => setClose(!close)}><Icon name={close ? 'route' : 'zoom'} /></button>
-            )}
           </div>
+          {view === 'result' && (
+            <div className="controls beside">
+              <button aria-pressed={close} aria-label="장소 가까이 보기" onClick={() => setClose(!close)}><Icon name={close ? 'route' : 'zoom'} /></button>
+            </div>
+          )}
           {tools && (
             <div className="menu">
               <button aria-pressed={settings.rails} onClick={() => { change({ ...settings, rails: !settings.rails }); setTools(false); }}><Icon name="transit" />지하철 노선{settings.rails && <Icon name="check" />}</button>

@@ -46,8 +46,9 @@ test('자동차와 대중교통을 섞어도 찾는다', async ({ page }) => {
 });
 
 test('대중교통으로 갈 수 없는 사이면 자동차로 바꾸라고 알린다', async ({ page }) => {
-  // 도시 사이 노선을 못 읽어도 앱은 열리고, 서울과 부산은 이어지지 않는다.
+  // 도시 사이 노선과 선로를 못 읽어도 앱은 열리고, 서울과 부산은 이어지지 않는다.
   await page.route('**/data/intercity.json', (route) => route.abort());
+  await page.route('**/data/rails.bin', (route) => route.abort());
   await open(page);
   await choose(page, 0, '서울역');
   await choose(page, 1, '부산역');
