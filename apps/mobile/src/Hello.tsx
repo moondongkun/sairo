@@ -4,7 +4,7 @@ import { play, type HelloOrder } from './squeeze';
 /** 지도를 기다리는 가장 긴 시간(ms) */
 const LONGEST = 7000;
 
-/** 앱을 여는 화면. 지도를 불러오는 동안 쏙이가 두 벽 사이를 비집고 나오고, 다 되면 벽이 열린다. 누르면 바로 넘어간다. */
+/** 앱을 여는 화면. 지도를 불러오는 동안 쏙이가 가로로 난 틈을 비집고 올라오고, 다 되면 틈이 위아래로 열린다. 누르면 바로 넘어간다. */
 export function Hello({ ready, gone }: { ready: boolean; gone: () => void }) {
   const [out, setOut] = useState(false), [skip, setSkip] = useState(false);
   const box = useRef<HTMLDivElement>(null), part = useRef(() => {}), still = useRef(matchMedia('(prefers-reduced-motion: reduce)').matches).current;

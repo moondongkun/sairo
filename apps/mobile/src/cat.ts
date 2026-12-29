@@ -3,8 +3,8 @@ export type Pose = 'peek' | 'glad' | 'wait' | 'look' | 'found' | 'lost' | 'nap';
 
 export const FUR = '#ffffff', LINE = '#37353a', SHADE = '#ebe7ee', PINK = '#ff9aa8';
 
-export const HEAD = 'M-60 8C-60 -8 -57 -24 -55 -50C-54 -61 -46 -63 -38 -56L-21 -41C-8 -45 8 -45 21 -41L38 -56C46 -63 54 -61 55 -50C57 -24 60 -8 60 8C60 37 34 48 0 48C-34 48 -60 37 -60 8Z';
-export const EARS = 'M-48 -32L-46 -49L-33 -38ZM48 -32L46 -49L33 -38Z';
+const HEAD = 'M-60 8C-60 -8 -57 -24 -55 -50C-54 -61 -46 -63 -38 -56L-21 -41C-8 -45 8 -45 21 -41L38 -56C46 -63 54 -61 55 -50C57 -24 60 -8 60 8C60 37 34 48 0 48C-34 48 -60 37 -60 8Z';
+const EARS = 'M-48 -32L-46 -49L-33 -38ZM48 -32L46 -49L33 -38Z';
 /** 이마의 핀 무늬 */
 export const MARK = 'M0 -13C-7 -21 -11 -26 -11 -32A11 11 0 0 1 11 -32C11 -26 7 -21 0 -13Z';
 const line = (d: string, width = 5) => `<path d="${d}" fill="none" stroke="${LINE}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
