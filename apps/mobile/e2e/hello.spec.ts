@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('쏙이가 틈으로 나온 뒤 벽이 열리고 바로 쓸 수 있다', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('.hello .face')).toBeVisible();
+  await expect(page.locator('.hello canvas')).toBeVisible();
   await expect(page.locator('.hello')).toHaveCount(0, { timeout: 20_000 });
   await expect(page.locator('.host')).toBeVisible();
   await page.getByRole('button', { name: '설정' }).click();

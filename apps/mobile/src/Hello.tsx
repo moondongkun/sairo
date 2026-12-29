@@ -1,35 +1,40 @@
-import { useEffect, useState } from 'react';
-import { ACCENT, head, neck, paw, WALLS } from './cat';
+import { useEffect, useRef, useState } from 'react';
+import { play, type HelloOrder } from './squeeze';
 
-const draw = (box: string, inner: string) => ({ __html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" aria-hidden="true">${inner}</svg>` });
-const FACE = draw('-70 -70 140 125', head('open', ACCENT)), BLINK = draw('-70 -70 140 125', head('shut', ACCENT));
-const NECK = draw('-34 0 68 700', neck(720)), PAW = draw('-17 -20 34 40', paw(0, 0));
-/** 틈을 비집고 나오는 데 걸리는 시간, 벽이 열리는 시간, 지도를 기다리는 가장 긴 시간(ms) */
-const SQUEEZE = 2100, OPEN = 650, LONGEST = 7000;
+/** 지도를 기다리는 가장 긴 시간(ms) */
+const LONGEST = 7000;
 
 /** 앱을 여는 화면. 지도를 불러오는 동안 쏙이가 두 벽 사이를 비집고 나오고, 다 되면 벽이 열린다. 누르면 바로 넘어간다. */
 export function Hello({ ready, gone }: { ready: boolean; gone: () => void }) {
-  const [out, setOut] = useState(false), [late, setLate] = useState(false), [skip, setSkip] = useState(false);
+  const [out, setOut] = useState(false), [skip, setSkip] = useState(false);
+  const box = useRef<HTMLDivElement>(null), part = useRef(() => {}), still = useRef(matchMedia('(prefers-reduced-motion: reduce)').matches).current;
   useEffect(() => {
-    const timers = [setTimeout(() => setOut(true), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SQUEEZE), setTimeout(() => setLate(true), LONGEST)];
-    return () => timers.forEach(clearTimeout);
+    // 캔버스는 한 번만 넘길 수 있어서 여기서 만든다.
+    const canvas = document.createElement('canvas'), { clientWidth: width, clientHeight: height } = box.current!;
+    box.current!.prepend(canvas);
+    const order = { width, height, ratio: Math.min(devicePixelRatio, 3), still }, hear = (what: 'out' | 'gone') => (what === 'out' ? setOut(true) : gone());
+    let stop: () => void;
+    if (canvas.transferControlToOffscreen) {
+      const worker = new Worker(new URL('./squeeze.worker.ts', import.meta.url), { type: 'module' }), sheet = canvas.transferControlToOffscreen();
+      worker.onmessage = ({ data }: MessageEvent<'out' | 'gone'>) => hear(data);
+      worker.postMessage({ ...order, canvas: sheet } satisfies HelloOrder, [sheet]);
+      part.current = () => worker.postMessage('leave' satisfies HelloOrder);
+      stop = () => worker.terminate();
+    } else {
+      const show = play({ ...order, canvas }, hear);
+      part.current = show.leave;
+      stop = show.stop;
+    }
+    const timer = setTimeout(() => setSkip(true), LONGEST);
+    return () => { clearTimeout(timer); stop(); canvas.remove(); };
   }, []);
-  const leave = skip || late || (ready && out);
+  const leave = skip || (ready && out);
   useEffect(() => {
     if (!leave) return;
-    const timer = setTimeout(gone, OPEN);
+    part.current();
+    // 그림이 멈춰 있어도 화면은 반드시 걷는다.
+    const timer = setTimeout(gone, still ? 300 : 1200);
     return () => clearTimeout(timer);
   }, [leave]);
-  return (
-    <div className={`hello${leave ? ' leave' : ''}`} onClick={() => setSkip(true)}>
-      <div className="gap" style={{ background: WALLS[2] }} />
-      <div className="neck" dangerouslySetInnerHTML={NECK} />
-      <div className="wall left" style={{ background: WALLS[0] }} />
-      <div className="wall right" style={{ background: WALLS[1] }} />
-      <div className="face"><div><span dangerouslySetInnerHTML={FACE} /><span className="blink" dangerouslySetInnerHTML={BLINK} /></div></div>
-      <div className="paw left"><span dangerouslySetInnerHTML={PAW} /></div>
-      <div className="paw right"><span dangerouslySetInnerHTML={PAW} /></div>
-      <p role="status">지도를 펼치고 있어요</p>
-    </div>
-  );
+  return <div ref={box} className={`hello${leave ? ' leave' : ''}`} onClick={() => setSkip(true)}><p role="status">지도를 펼치고 있어요</p></div>;
 }

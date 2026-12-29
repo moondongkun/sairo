@@ -3,10 +3,10 @@ export type Pose = 'peek' | 'glad' | 'wait' | 'look' | 'found' | 'lost' | 'nap';
 
 export const FUR = '#ffffff', LINE = '#37353a', SHADE = '#ebe7ee', PINK = '#ff9aa8';
 
-const HEAD = 'M-60 8C-60 -8 -57 -24 -55 -50C-54 -61 -46 -63 -38 -56L-21 -41C-8 -45 8 -45 21 -41L38 -56C46 -63 54 -61 55 -50C57 -24 60 -8 60 8C60 37 34 48 0 48C-34 48 -60 37 -60 8Z';
-const EARS = 'M-48 -32L-46 -49L-33 -38ZM48 -32L46 -49L33 -38Z';
+export const HEAD = 'M-60 8C-60 -8 -57 -24 -55 -50C-54 -61 -46 -63 -38 -56L-21 -41C-8 -45 8 -45 21 -41L38 -56C46 -63 54 -61 55 -50C57 -24 60 -8 60 8C60 37 34 48 0 48C-34 48 -60 37 -60 8Z';
+export const EARS = 'M-48 -32L-46 -49L-33 -38ZM48 -32L46 -49L33 -38Z';
 /** 이마의 핀 무늬 */
-const MARK = 'M0 -13C-7 -21 -11 -26 -11 -32A11 11 0 0 1 11 -32C11 -26 7 -21 0 -13Z';
+export const MARK = 'M0 -13C-7 -21 -11 -26 -11 -32A11 11 0 0 1 11 -32C11 -26 7 -21 0 -13Z';
 const line = (d: string, width = 5) => `<path d="${d}" fill="none" stroke="${LINE}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const shape = (d: string, fill = FUR) => `<path d="${d}" fill="${fill}" stroke="${LINE}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`;
 
@@ -28,9 +28,6 @@ export const head = (eyes: Eyes, accent: string, mouth = 'M-9 23Q-4.500 28 0 22.
 const at = (x: number, y: number, inner: string, turn = 0, size = 1) => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size})">${inner}</g>`;
 /** 가장자리를 잡은 앞발 */
 export const paw = (x: number, y: number, turn = 0) => at(x, y, shape('M-13 8V-3A13 13 0 0 1 13 -3V8A13 9 0 0 1 -13 8Z') + line('M-4.500 9V14M4.500 9V14', 3), turn);
-
-/** 틈 사이로 보이는 몸 */
-export const neck = (bottom: number) => shape(`M-31 ${bottom}V30H31V${bottom}Z`);
 
 export const ACCENT = '#f0443a';
 
@@ -56,4 +53,4 @@ export const cat = (pose: Pose, accent = ACCENT) => `<svg xmlns="http://www.w3.o
 export const WALLS = ['#a5ead8', '#74d6bf', '#2a8f7b'] as const;
 /** 앱 아이콘. 왼쪽과 오른쪽 벽 사이로 쏙 나온 고양이. 1024×1024 밖까지 그려 어떤 모양으로 잘라도 빈 곳이 없다. */
 export const WALL = `<rect x="-400" y="-400" width="912" height="1824" fill="${WALLS[0]}"/><rect x="512" y="-400" width="912" height="1824" fill="${WALLS[1]}"/><rect x="350" y="-400" width="324" height="1824" fill="${WALLS[2]}"/>`;
-export const SQUEEZED = at(512, 520, neck(180) + at(0, -2, head('open', ACCENT)) + paw(-41, 56) + paw(41, 56), 0, 5.4);
+export const SQUEEZED = at(512, 520, shape('M-31 180V30H31V180Z') + at(0, -2, head('open', ACCENT)) + paw(-41, 56) + paw(41, 56), 0, 5.4);
