@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { choose, find, open } from './helpers';
+import { choose, find, open, openMap } from './helpers';
 
 /** 지도의 빈 곳을 길게 누른다. */
 async function hold(page: Page, x: number, y: number): Promise<void> {
@@ -33,7 +33,7 @@ test('지도를 길게 눌러 바로 출발지로 넣는다', async ({ page }) =
 });
 
 test('지도를 움직이면 길게 누른 것으로 보지 않는다', async ({ page }) => {
-  await open(page);
+  await openMap(page);
   await page.mouse.move(150, 200);
   await page.mouse.down();
   await page.mouse.move(210, 230, { steps: 6 });
@@ -43,7 +43,7 @@ test('지도를 움직이면 길게 누른 것으로 보지 않는다', async ({
 });
 
 test('출발지 시트를 끌어내려 지도를 넓게 보고 다시 올린다', async ({ page }) => {
-  await open(page);
+  await openMap(page);
   const panel = page.locator('.panel'), full = (await panel.boundingBox())!.height;
   const drag = async (dy: number) => {
     const box = (await panel.boundingBox())!, x = box.x + 80, y = box.y + 45;
