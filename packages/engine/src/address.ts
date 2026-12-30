@@ -88,8 +88,9 @@ export class AddressBook {
   private readonly first: Int32Array;
   private readonly main: Int32Array;
   private readonly sub: Int32Array;
-  private readonly x: Int32Array;
-  private readonly y: Int32Array;
+  /** 점의 좌표(1e-5도). 점은 길 순서, 번호 순서로 늘어서 있다 */
+  readonly x: Int32Array;
+  readonly y: Int32Array;
 
   constructor(bytes: Uint8Array) {
     const view = new DataView(bytes.buffer, bytes.byteOffset), sizes = Array.from({ length: 7 }, (_, i) => view.getUint32(4 * i, true));
@@ -114,6 +115,18 @@ export class AddressBook {
       this.main[i] = m; this.sub[i] = s;
       this.x[i] = x += sign(dx()); this.y[i] = y += sign(dy());
     }
+  }
+
+  /** 점 하나의 주소. 번호를 모르는 길이면 길 이름만 준다. */
+  point(i: number): { region: string; address: string } {
+    let lo = 0, hi = this.names.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (this.first[mid] <= i) lo = mid; else hi = mid - 1; }
+    return { region: this.regions[this.region[lo]], address: this.names[lo] + (this.main[i] ? ` ${this.main[i]}${this.sub[i] ? `-${this.sub[i]}` : ''}` : '') };
+  }
+
+  /** 이름과 번호가 정확히 같은 점들 */
+  points({ road, main, sub }: Address): number[] {
+    return (this.byName.get(road) ?? []).flatMap((r) => { const out = []; for (let i = this.first[r]; i < this.first[r + 1]; i++) if (this.main[i] === main && this.sub[i] === sub) out.push(i); return out; });
   }
 
   /** 주소로 찾는다. 이름이 정확히 같은 길이 먼저이고, 그다음은 그 글자로 시작하는 길이다. */
