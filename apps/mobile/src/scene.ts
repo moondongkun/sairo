@@ -186,13 +186,13 @@ export class Scene {
       // 나라 전체의 주차장. 멀리서는 몇 곳인지 묶어서, 가까이에서는 하나씩 보여준다. 찾은 길은 가리지 않는다.
       this.map.addSource('lots', { type: 'geojson', data: NONE, cluster: true, clusterMaxZoom: 13, clusterRadius: 56 });
       const one: FilterSpecification = ['!', ['has', 'point_count']], many: FilterSpecification = ['has', 'point_count'], hidden = { visibility: 'none' } as const;
-      this.map.addLayer({ id: 'lots', type: 'circle', source: 'lots', filter: one, layout: hidden, paint: { 'circle-color': '#0071eb', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 9], 'circle-stroke-width': 1.5 } , 'routes-edge');
-      this.map.addLayer({ id: 'lots-many', type: 'circle', source: 'lots', filter: many, layout: hidden, paint: { 'circle-color': '#0071eb', 'circle-opacity': 0.88, 'circle-radius': ['interpolate', ['linear'], ['log10', ['get', 'point_count']], 0.3, 12, 3, 24], 'circle-stroke-width': 1.5 } , 'routes-edge');
+      this.map.addLayer({ id: 'lots', type: 'circle', source: 'lots', filter: one, layout: hidden, paint: { 'circle-color': '#0071eb', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 9], 'circle-stroke-width': 1.5 } }, 'routes-edge');
+      this.map.addLayer({ id: 'lots-many', type: 'circle', source: 'lots', filter: many, layout: hidden, paint: { 'circle-color': '#0071eb', 'circle-opacity': 0.88, 'circle-radius': ['interpolate', ['linear'], ['log10', ['get', 'point_count']], 0.3, 12, 3, 24], 'circle-stroke-width': 1.5 } }, 'routes-edge');
       if (names) {
         const sign = { ...hidden, 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true, 'text-ignore-placement': true };
-        this.map.addLayer({ id: 'lots-count', type: 'symbol', source: 'lots', filter: many, layout: { ...sign, 'text-field': ['number-format', ['get', 'point_count'], { locale: 'ko-KR' }], 'text-size': 13 }, paint: { 'text-color': '#fff' } , 'routes-edge');
-        this.map.addLayer({ id: 'lots-sign', type: 'symbol', source: 'lots', minzoom: 13, filter: one, layout: { ...sign, 'text-field': 'P', 'text-size': 12 }, paint: { 'text-color': '#fff' } , 'routes-edge');
-        this.map.addLayer({ id: 'lots-names', type: 'symbol', source: 'lots', minzoom: 14, filter: one, layout: { ...text(['get', 'fee'], 13), ...hidden, 'text-offset': [0, 0.9] }, paint: ink , 'routes-edge');
+        this.map.addLayer({ id: 'lots-count', type: 'symbol', source: 'lots', filter: many, layout: { ...sign, 'text-field': ['number-format', ['get', 'point_count'], { locale: 'ko-KR' }], 'text-size': 13 }, paint: { 'text-color': '#fff' } }, 'routes-edge');
+        this.map.addLayer({ id: 'lots-sign', type: 'symbol', source: 'lots', minzoom: 13, filter: one, layout: { ...sign, 'text-field': 'P', 'text-size': 12 }, paint: { 'text-color': '#fff' } }, 'routes-edge');
+        this.map.addLayer({ id: 'lots-names', type: 'symbol', source: 'lots', minzoom: 14, filter: one, layout: { ...text(['get', 'fee'], 13), ...hidden, 'text-offset': [0, 0.9] }, paint: ink }, 'routes-edge');
       }
       this.map.addSource('parking', { type: 'geojson', data: NONE });
       this.map.addLayer({ id: 'parking', type: 'circle', source: 'parking', paint: { 'circle-color': '#0071eb', 'circle-radius': 10, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
