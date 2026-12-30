@@ -29,7 +29,8 @@ const FAIR_SCALE = 2 ** 24;
  */
 export class MeetingFinder {
   readonly h: Hierarchy;
-  private readonly low: Int32Array;
+  /** v의 하위 구역은 [low[v], v]다 */
+  readonly low: Int32Array;
   private readonly firstChild: Int32Array;
   private readonly sibling: Int32Array;
   private readonly roots: number[] = [];

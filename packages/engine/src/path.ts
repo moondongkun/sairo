@@ -75,3 +75,75 @@ export function tracePath(incoming: Incoming, dist: Int32Array, target: number):
   }
   return { nodes: nodes.reverse(), edges: edges.reverse() };
 }
+
+/**
+ * 한 출발지에서 필요한 곳까지만 시간을 구한다. 값은 언제나 allDistances와 같다.
+ * 구역으로 들어가는 길은 모두 경계를 지난다. 경계가 전부 정한 시간보다 멀면 그 구역은 통째로 건너뛴다.
+ */
+export class Distances {
+  /** 구한 노드의 시간. within(limit)을 부른 뒤에는 limit 안의 모든 노드가 정확하고, 나머지는 정확하거나 INF다 */
+  readonly time: Int32Array;
+  /** within으로 훑은 노드 구간 [처음, 끝]을 번호 순서로 늘어놓은 것. limit 안의 노드는 모두 여기에 있다 */
+  spans: number[] = [];
+  private readonly h: Hierarchy;
+  private readonly low: Int32Array;
+  private readonly source: number;
+  private readonly known: Uint8Array;
+  private limit = -1;
+
+  /** low[v]는 v의 하위 구역에서 가장 작은 번호다(MeetingFinder.low). */
+  constructor(h: Hierarchy, low: Int32Array, source: number) {
+    this.h = h;
+    this.low = low;
+    this.source = source;
+    this.known = new Uint8Array(h.n);
+    const { first, head, up } = h, time = (this.time = new Int32Array(h.n).fill(INF));
+    time[source] = 0;
+    for (let v = source; first[v] < first[v + 1]; v = head[first[v]]) {
+      const dv = time[v];
+      if (dv < INF) for (let a = first[v]; a < first[v + 1]; a++) if (dv + up[a] < time[head[a]]) time[head[a]] = dv + up[a];
+    }
+  }
+
+  /** 노드 하나까지의 시간. 갈 수 없으면 INF */
+  at(target: number): number {
+    const { first, head } = this.h, { known } = this, path: number[] = [];
+    for (let v = target; !known[v]; v = head[first[v]]) {
+      path.push(v);
+      if (first[v] === first[v + 1]) break;
+    }
+    for (let i = path.length - 1; i >= 0; i--) this.settle(path[i]);
+    return this.time[target];
+  }
+
+  /** limit 안에 닿는 모든 노드의 시간을 구한다. */
+  within(limit: number): this {
+    if (limit <= this.limit) return this;
+    this.limit = limit;
+    const { first, head } = this.h, { time, low, source } = this, spans: number[] = [];
+    let end = -1;
+    for (let v = this.h.n - 1; v >= 0; v--) {
+      const from = first[v], to = first[v + 1];
+      let inside = from === to || (source <= v && source >= low[v]);
+      for (let a = from; !inside && a < to; a++) inside = time[head[a]] <= limit;
+      if (!inside) {
+        if (end >= 0) { spans.push(end, v + 1); end = -1; }
+        v = low[v];
+        continue;
+      }
+      if (end < 0) end = v;
+      this.settle(v);
+    }
+    if (end >= 0) spans.push(end, 0);
+    this.spans = spans.reverse();
+    return this;
+  }
+
+  private settle(v: number): void {
+    const { first, head, down } = this.h, { time } = this;
+    let best = time[v];
+    for (let a = first[v]; a < first[v + 1]; a++) { const d = time[head[a]] + down[a]; if (d < best) best = d; }
+    time[v] = best;
+    this.known[v] = 1;
+  }
+}

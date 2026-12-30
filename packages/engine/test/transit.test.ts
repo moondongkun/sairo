@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildOutgoing, dijkstra } from '../../../bench/baselines.ts';
-import { decodeTransit, encodeTransit, INF, rankPlaces, TransitFinder, walkTime, withIntercity, type Intercity, type Place, type TransitNetwork } from '../src/index.ts';
+import { decodeTransit, encodeTransit, INF, rankPlaces, rankReaching, TransitFinder, walkTime, withIntercity, type Intercity, type Place, type TransitNetwork } from '../src/index.ts';
 import { random } from './network.ts';
 
 /** 갈라지는 지하철, 순환 버스, 걷는 길이 섞인 대중교통망 */
@@ -138,4 +138,29 @@ test('장소 순위는 기준에 따라 정해지고 갈 수 없는 곳은 빠�
   const weighed: number[] = [];
   rankPlaces([[30, 0, 29, 5], [30, 40, 31, INF]], 'fair', (m) => weighed.push(m.node) < 9, [15, 0, 5, 0]);
   assert.deepEqual(weighed, [2, 1, 0]);
+});
+
+test('범위를 넓혀 가며 찾아도 시간과 순위가 끝까지 찾은 것과 같다', () => {
+  const rnd = random(56), int = (n: number) => Math.floor(rnd() * n);
+  let early = 0;
+  for (let round = 0; round < 3000; round++) {
+    const net = randomTransit(rnd), n = net.stops.x.length;
+    const places: Place[] = Array.from({ length: 1 + int(20) }, (_, i) => ({ name: `곳${i}`, kind: 'station', x: 127 + int(n * 50) / 1000, y: 37.5 + int(8) / 1000, food: 0 }));
+    const finder = new TransitFinder(net, places), extra = places.map(() => int(500)), goal = rnd() < 0.5 ? 'fair' as const : 'quick' as const;
+    const spots = Array.from({ length: 1 + int(4) }, () => [127 + int(n * 50) / 1000, 37.5] as const).filter(([x, y]) => finder.from(x, y));
+    if (!spots.length) continue;
+    const full = spots.map(([x, y]) => finder.from(x, y)!), first = 1 + int(2000), part = spots.map(([x, y]) => finder.from(x, y, rnd() < 0.5 ? 0 : first)!);
+    const wanted = 1 + int(places.length + 2), run = (rank: (accept: (m: { node: number; times: number[] }) => boolean) => void) => { const out: unknown[] = []; rank((m) => out.push({ node: m.node, times: m.times }) < wanted); return out; };
+    const expected = run((accept) => rankPlaces(full.map((j) => j.placeTimes), goal, accept, extra));
+    assert.deepEqual(run((accept) => rankReaching(part.map((j) => ({ times: () => j.placeTimes, extend: (l) => j.extend(l) })), goal, accept, extra, first)), expected);
+    part.forEach((j, i) => {
+      if (j.labels.next < j.labels.buckets.length) early++;
+      j.placeTimes.forEach((t, p) => { if (t < INF) { assert.equal(t, full[i].placeTimes[p]); assert.deepEqual(j.legs(p).reduce((sum, l) => sum + l.minutes, 0).toFixed(6), full[i].legs(p).reduce((sum, l) => sum + l.minutes, 0).toFixed(6)); } });
+      const to = { name: '끝', x: 127 + int(n * 50) / 1000, y: 37.5 };
+      assert.equal(j.to(to)?.time, full[i].to(to)?.time);
+      j.extend(Infinity);
+      assert.deepEqual(j.placeTimes, full[i].placeTimes);
+    });
+  }
+  assert.ok(early > 0, '다 찾기 전에 끝나는 경우도 시험해야 한다');
 });

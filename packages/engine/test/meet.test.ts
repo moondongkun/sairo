@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildOutgoing, dijkstra, Phast, Simultaneous } from '../../../bench/baselines.ts';
-import { allDistances, buildIncoming, INF, MeetingFinder, tracePath, type Goal } from '../src/index.ts';
+import { allDistances, buildIncoming, Distances, INF, MeetingFinder, tracePath, type Goal } from '../src/index.ts';
 import { random, randomNetwork } from './network.ts';
 
 test('무작위 질의 10,000개에서 다익스트라 정답과 같다', () => {
@@ -66,6 +66,34 @@ test('전체 시간과 경로가 정확하다', () => {
       assert.equal(path.edges.length, path.nodes.length - 1);
     }
   }
+});
+
+test('필요한 곳까지만 구한 시간도 다익스트라 정답과 같다', () => {
+  const rnd = random(31);
+  let skipped = 0;
+  for (let round = 0; round < 3000; round++) {
+    const net = randomNetwork(rnd), g = buildOutgoing(net.n, net.tail, net.head, net.forward, net.backward);
+    const source = Math.floor(rnd() * net.n), expected = new Int32Array(net.n), { low } = new MeetingFinder(net.hierarchy, []);
+    dijkstra(g, source, expected);
+    const dist = new Distances(net.hierarchy, low, source);
+    // 하나씩 묻기와 범위 넓히기를 섞는다.
+    for (let step = 0; step < 4; step++) {
+      const t = Math.floor(rnd() * net.n);
+      assert.equal(dist.at(t), expected[t]);
+      const limit = Math.floor(rnd() * 200) * (step + 1), inside = new Set<number>();
+      dist.within(limit);
+      for (let i = 0; i < dist.spans.length; i += 2) for (let v = dist.spans[i]; v <= dist.spans[i + 1]; v++) inside.add(v);
+      skipped += net.n - inside.size;
+      for (let v = 0; v < net.n; v++) {
+        if (expected[v] <= limit) { assert.equal(dist.time[v], expected[v]); assert.ok(inside.has(v)); }
+        else assert.ok(dist.time[v] > limit);
+        // 건너뛴 곳에는 limit 안에 닿는 이웃이 없다.
+        if (!inside.has(v)) for (let e = 0; e < net.tail.length; e++) if (net.tail[e] === v) assert.ok(expected[net.head[e]] > limit);
+      }
+    }
+    for (let v = 0; v < net.n; v++) assert.equal(dist.at(v), expected[v]);
+  }
+  assert.ok(skipped > 0, '건너뛰는 경우도 시험해야 한다');
 });
 
 test('출발지 수가 범위를 벗어나면 거절한다', () => {
