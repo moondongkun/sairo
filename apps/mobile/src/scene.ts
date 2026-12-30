@@ -67,7 +67,7 @@ function see(source: string, { properties, geometry: g }: { properties: Record<s
   const p = properties as Record<string, never>;
   if (g.type !== 'Point') return null;
   const [lon, lat] = source === 'stations' || source === 'rail-stops' ? [p.lon, p.lat] : g.coordinates;
-  if (source === 'parking') return { label: p.label, lon, lat, kind: '주차장' };
+  if (source === 'parking' || source === 'lots') return { label: p.label, lon, lat, kind: '주차장' };
   if (source !== 'openmaptiles') return { label: p.label, lon, lat, kind: source === 'stations' || source === 'rail-stops' ? '지하철역' : '저장한 장소' };
   const c = categoryOf(p);
   return { label: p['name:ko'] ?? p.name, lon, lat, kind: c ? CATEGORY[c].label : '장소' };
@@ -93,6 +93,8 @@ function stopDot(lines: string[], theme: Theme, vivid: boolean): ImageData {
 }
 
 const RAILS = ['rails-edge', 'rails', 'rail-stops-far', 'rail-stops-near'];
+
+const LOTS = ['lots', 'lots-many', 'lots-count', 'lots-sign', 'lots-names'];
 
 /** 놀거리 점수에 맞는 빛기둥 높이(화면 px) */
 const columnHeight = (hot: number) => COLUMN.height * Math.max(0.08, (hot / 100) ** 1.6);
@@ -181,6 +183,17 @@ export class Scene {
       this.map.addLayer({ id: 'routes-edge', type: 'line', source: 'routes', layout, paint: { 'line-width': 9 } });
       this.map.addLayer({ id: 'routes', type: 'line', source: 'routes', filter: ['!', ['get', 'walk']], layout, paint: { 'line-width': 5, 'line-opacity': ['get', 'seen'] } });
       this.map.addLayer({ id: 'routes-walk', type: 'line', source: 'routes', filter: ['get', 'walk'], layout, paint: { 'line-width': 4, 'line-dasharray': [0.1, 2], 'line-opacity': ['get', 'seen'] } });
+      // 나라 전체의 주차장. 멀리서는 몇 곳인지 묶어서, 가까이에서는 하나씩 보여준다.
+      this.map.addSource('lots', { type: 'geojson', data: NONE, cluster: true, clusterMaxZoom: 13, clusterRadius: 56 });
+      const one: FilterSpecification = ['!', ['has', 'point_count']], many: FilterSpecification = ['has', 'point_count'], hidden = { visibility: 'none' } as const;
+      this.map.addLayer({ id: 'lots', type: 'circle', source: 'lots', filter: one, layout: hidden, paint: { 'circle-color': '#0071eb', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 11, 5, 14, 9], 'circle-stroke-width': 1.5 } });
+      this.map.addLayer({ id: 'lots-many', type: 'circle', source: 'lots', filter: many, layout: hidden, paint: { 'circle-color': '#0071eb', 'circle-opacity': 0.88, 'circle-radius': ['interpolate', ['linear'], ['log10', ['get', 'point_count']], 0.3, 12, 3, 24], 'circle-stroke-width': 1.5 } });
+      if (names) {
+        const sign = { ...hidden, 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true, 'text-ignore-placement': true };
+        this.map.addLayer({ id: 'lots-count', type: 'symbol', source: 'lots', filter: many, layout: { ...sign, 'text-field': ['number-format', ['get', 'point_count'], { locale: 'ko-KR' }], 'text-size': 13 }, paint: { 'text-color': '#fff' } });
+        this.map.addLayer({ id: 'lots-sign', type: 'symbol', source: 'lots', minzoom: 13, filter: one, layout: { ...sign, 'text-field': 'P', 'text-size': 12 }, paint: { 'text-color': '#fff' } });
+        this.map.addLayer({ id: 'lots-names', type: 'symbol', source: 'lots', minzoom: 14, filter: one, layout: { ...text(['get', 'fee'], 13), ...hidden, 'text-offset': [0, 0.9] }, paint: ink });
+      }
       this.map.addSource('parking', { type: 'geojson', data: NONE });
       this.map.addLayer({ id: 'parking', type: 'circle', source: 'parking', paint: { 'circle-color': '#0071eb', 'circle-radius': 10, 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
       if (names) {
@@ -227,7 +240,7 @@ export class Scene {
       'rails-edge': { 'line-color': m.edge, 'line-opacity': this.contrast ? 1 : 0 }, rails: { 'line-color': rail, 'line-opacity': this.contrast ? 1 : m.rail },
       'rail-stops-far': names, 'rail-stops-near': names,
       shops: { 'circle-color': shop, 'circle-stroke-color': m.edge }, 'shop-names': { ...names, 'text-color': shop },
-      stations: { 'circle-stroke-color': m.station }, 'station-names': names, 'saved-names': { ...names, 'text-color': m.saved }, 'parking-names': { ...names, 'text-color': m.fee },
+      stations: { 'circle-stroke-color': m.station }, 'station-names': names, 'saved-names': { ...names, 'text-color': m.saved }, 'parking-names': { ...names, 'text-color': m.fee }, 'lots-names': { ...names, 'text-color': m.fee }, lots: { 'circle-stroke-color': m.edge }, 'lots-many': { 'circle-stroke-color': m.edge },
       'routes-edge': { 'line-color': m.edge }, routes: { 'line-color': own }, 'routes-walk': { 'line-color': own }, ruler: { 'line-color': m.ruler },
     };
     for (const [id, paint] of Object.entries(coats)) if (this.map.getLayer(id)) for (const [property, value] of Object.entries(paint)) this.map.setPaintProperty(id, property as never, value as never);
@@ -280,8 +293,12 @@ export class Scene {
     });
     this.map.on('click', (e) => {
       if (this.held || onMarker(e.originalEvent)) return;
-      const { x: px, y: py } = e.point, layers = ['parking', 'parking-names', 'saved', 'saved-names', 'rail-stops-far', 'rail-stops-near', 'stations', 'station-names', 'shops', 'shop-names'].filter((id) => this.map.getLayer(id));
-      const at = this.map.queryRenderedFeatures([[px - 14, py - 14], [px + 14, py + 14]], { layers }), seen = at.map((f) => see(f.source, f)).find((s) => s);
+      const { x: px, y: py } = e.point, layers = ['parking', 'parking-names', 'lots-many', 'lots', 'lots-names', 'saved', 'saved-names', 'rail-stops-far', 'rail-stops-near', 'stations', 'station-names', 'shops', 'shop-names'].filter((id) => this.map.getLayer(id));
+      const at = this.map.queryRenderedFeatures([[px - 14, py - 14], [px + 14, py + 14]], { layers });
+      // 묶음을 누르면 그 자리에서 나뉘는 만큼 가까이 간다.
+      const bunch = at[0]?.properties.cluster_id, center = at[0]?.geometry;
+      if (bunch !== undefined && center.type === 'Point') return void (this.map.getSource(at[0].source) as GeoJSONSource).getClusterExpansionZoom(bunch).then((zoom) => this.map.easeTo({ around: center.coordinates as [number, number], zoom: zoom + 0.3, duration: calm() ? 0 : 500 }));
+      const seen = at.map((f) => see(f.source, f)).find((s) => s);
       this.onTap?.(e.lngLat.lng, e.lngLat.lat, seen ?? null);
     });
   }
@@ -340,6 +357,13 @@ export class Scene {
   }
   setParking(lots: (Spot & { fee: string })[]): void {
     void this.loaded.then(() => this.fill('parking', lots.map((l) => ({ type: 'Feature', properties: { label: l.label, fee: l.fee }, geometry: { type: 'Point', coordinates: [l.lon, l.lat] } }))));
+  }
+  /** 주차장을 모두 보여준다. null이면 치운다. */
+  showLots(lots: (Spot & { fee: string })[] | null): void {
+    void this.loaded.then(() => {
+      if (lots) this.fill('lots', lots.map((l) => ({ type: 'Feature', properties: { label: l.label, fee: l.fee }, geometry: { type: 'Point', coordinates: [l.lon, l.lat] } })));
+      for (const id of LOTS) if (this.map.getLayer(id)) this.map.setLayoutProperty(id, 'visibility', lots ? 'visible' : 'none');
+    });
   }
   setRuler(points: [number, number][]): void {
     void this.loaded.then(() => this.fill('ruler', [

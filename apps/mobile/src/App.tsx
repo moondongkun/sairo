@@ -1,4 +1,4 @@
-import type { AddressHit, Goal, Place } from '@sairo/engine';
+import type { Goal, Place } from '@sairo/engine';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { cat } from './cat';
@@ -8,7 +8,7 @@ import { Icon, type IconName } from './Icon';
 import { feeFor, loadParking, lotsNear, opening, today, won, type Lot } from './parking';
 import { Help, Note, SettingsPage } from './Pages';
 import { distance, duration, fun, hotNear, kakaoMap, kakaoWay, locate, naverReviews, near, region } from './places';
-import type { AddressRequest, Found, Mode, Problem, Rails, Reply, Request, Spot, Travel, WayRequest, Ways } from './protocol';
+import type { AddressRequest, Found, Mode, NameRequest, Problem, Rails, Reply, Request, Spot, Travel, WayRequest, Ways } from './protocol';
 import { loadSaved, loadSettings, removeSpot, saveSettings, saveSpot } from './saved';
 import { CATEGORY, Scene, type Category, type Padding, type Seen } from './scene';
 import { LineTag, Rides } from './Rides';
@@ -33,6 +33,7 @@ type Aim = 'start' | 'from' | 'to' | 'look';
 interface Person { color: string; /** 붙이지 않으면 빈 글자 */ name: string; spot: Spot | null; mode: Mode }
 /** 이름이 없으면 출발지로 부른다. */
 const called = (p: Person) => p.name.trim() || p.spot?.label || '';
+type Answer<T> = Extract<Reply, { hits: unknown }> & { type: T };
 interface Route { from: Spot | null; to: Spot | null; color: string }
 const phone = () => innerWidth < 800;
 
@@ -63,6 +64,8 @@ export function App() {
   const [shops, setShops] = useState<(Seen & { meters: number })[]>([]);
   /** 주차장을 찾은 곳과 그 주변 주차장. 읽는 중이면 null, 읽지 못하면 'failed' */
   const [lots, setLots] = useState<(Lot & { meters: number })[] | 'failed' | null>(null);
+  /** 나라 전체의 주차장. 지도에 모두 보기를 켰을 때 읽는다 */
+  const [allLots, setAllLots] = useState<Lot[] | null>(null);
   const [stay, setStay] = useState(120);
   const [lot, setLot] = useState(-1);
   const [ruler, setRuler] = useState<[number, number][]>([]);
@@ -116,16 +119,23 @@ export function App() {
   }, []);
   const rails = useRef<Rails>({ lines: [], stops: [] });
   const asked = useRef(0);
-  const address = (text: string) => new Promise<AddressHit[] | null>((done) => {
+  /** 작업자에게 주소나 이름을 물어본다. */
+  const ask = <T extends 'addresses' | 'names'>(type: T, body: { address: string } | Omit<NameRequest, 'id'>) => new Promise<Answer<T>['hits']>((done) => {
     const w = worker.current!, id = ++asked.current;
     const listen = ({ data }: MessageEvent<Reply>) => {
-      if (data.type !== 'addresses' || data.id !== id) return;
+      if (data.type !== type || (data as Answer<T>).id !== id) return;
       w.removeEventListener('message', listen);
-      done(data.hits);
+      done((data as Answer<T>).hits as never);
     };
     w.addEventListener('message', listen);
-    w.postMessage({ id, address: text } satisfies AddressRequest);
+    w.postMessage({ ...body, id } satisfies AddressRequest | NameRequest);
   });
+  const address = (text: string) => ask('addresses', { address: text });
+  /** 이름이 같은 곳이 여럿이면 보고 있는 지도에서 가까운 곳을 앞에 둔다. */
+  const named = (name: string) => {
+    const map = scene.current?.map, c = map && map.getZoom() > 8 ? map.getCenter() : null;
+    return ask('names', { name, near: c && { lon: c.lng, lat: c.lat } });
+  };
 
   const open = (next: View) => {
     stack.current.push({ view, low });
@@ -212,6 +222,13 @@ export function App() {
     scene.current?.setRails(rails.current);
   }, [scened, places]);
   useEffect(() => { if (scened) scene.current?.showRails(settings.rails); }, [scened, settings.rails]);
+  useEffect(() => {
+    if (!settings.parking || allLots) return;
+    loadParking().then(setAllLots, () => { setToast('주차장 자료를 읽지 못했어요'); change({ ...settings, parking: false }); });
+  }, [settings.parking]);
+  // 가까운 주차장 목록을 볼 때와 거리를 잴 때는 겹치지 않게 치운다.
+  const lotsShown = settings.parking && view !== 'parking' && view !== 'measure' ? allLots : null;
+  useEffect(() => { if (scened) scene.current?.showLots(lotsShown && lotsShown.map((l) => ({ label: l.label, lon: l.lon, lat: l.lat, fee: won(feeFor(l, 120)) }))); }, [scened, lotsShown]);
   useEffect(() => { if (scened) scene.current?.setSaved(saved); }, [scened, saved]);
   useEffect(() => { if (scened) scene.current?.setRuler(view === 'measure' ? ruler : []); }, [scened, view, ruler]);
   useLayoutEffect(() => { document.documentElement.classList.toggle('contrast', settings.contrast); }, [settings.contrast]);
@@ -378,6 +395,7 @@ export function App() {
   const ready = !!places && people.every((p) => p.spot);
   const review = (spot: Spot, kind: string) => naverReviews(kind === '고른 위치' || !kind || kind === '지하철역' ? `${spot.label.replace(/ 근처$/, '')} 맛집` : `${region(places!, { x: spot.lon, y: spot.lat })} ${spot.label}`.trim());
   const chips = OPEN.includes(view) && !(view === 'edit' && !low && phone());
+  const placeLot = view === 'place' && place?.kind === '주차장' ? (allLots ?? (Array.isArray(lots) ? lots : [])).find((l) => l.label === place.label && sameSpot(l, place)) : undefined;
   const around = place && places ? hotNear(places, place.lon, place.lat) : null;
   const driving = (
     <button className="group park" disabled={!Array.isArray(lots) || !lots.length} onClick={() => open('parking')}>
@@ -437,6 +455,7 @@ export function App() {
           {tools && (
             <div className="menu">
               <button aria-pressed={settings.rails} onClick={() => { change({ ...settings, rails: !settings.rails }); setTools(false); }}><Icon name="transit" />지하철 노선{settings.rails && <Icon name="check" />}</button>
+              <button aria-pressed={settings.parking} onClick={() => { if (!settings.parking) setToast('요금은 2시간 기준이에요'); change({ ...settings, parking: !settings.parking }); setTools(false); }}><Icon name="parking" />주차장{settings.parking && <Icon name="check" />}</button>
               <button onClick={() => { setRuler([]); open('measure'); }}><Icon name="ruler" />거리 재기</button>
             </div>
           )}
@@ -517,9 +536,10 @@ export function App() {
                   <Tile icon="route" label="길찾기" act={() => startWay(place)} />
                   <Tile icon="star" label={saved.some((s) => sameSpot(s, place)) ? '저장됨' : '저장'} on={saved.some((s) => sameSpot(s, place))} act={() => toggleSaved(place)} />
                   <Tile icon="share" label="공유" act={() => void share(place.label, place)} />
-                  {settings.reviews && <Tile icon="review" label="리뷰" name="네이버 리뷰" href={review(place, place.kind)} />}
+                  {settings.reviews && place.kind !== '주차장' && <Tile icon="review" label="리뷰" name="네이버 리뷰" href={review(place, place.kind)} />}
                   <Tile icon="map" label="카카오맵" href={kakaoMap(place)} />
                 </div>
+                {placeLot && <div className="group"><LotInfo lot={placeLot} full /></div>}
               </>
             )}
           </>
@@ -594,17 +614,7 @@ export function App() {
                         <b className={feeFor(l, stay) === null ? 'unknown' : ''}>{won(feeFor(l, stay))}</b>
                       </button>
                       {i === lot && (
-                        <div className="lot">
-                          <dl>
-                            {l.fee && [60, 120, 240].map((m) => <div key={m}><dt>{m / 60}시간</dt><dd>{won(feeFor(l, m))}</dd></div>)}
-                            {l.day > 0 && <div><dt>하루</dt><dd>{won(l.day)}</dd></div>}
-                          </dl>
-                          {l.fee && <p>{l.fee[0] > 0 ? `처음 ${l.fee[0]}분 ${won(l.fee[1])}, 그 뒤 ` : ''}{l.fee[2]}분마다 {won(l.fee[3])}</p>}
-                          {l.price === 'part' && <p>시간이나 요일에 따라 무료일 때가 있어요.</p>}
-                          <p>{new Set(l.hours).size === 1 ? `매일 ${opening(l.hours[0])}` : `평일 ${opening(l.hours[0])}, 토요일 ${opening(l.hours[1])}, 공휴일 ${opening(l.hours[2])}`}</p>
-                          <p>{l.slots ? `${l.slots.toLocaleString('ko-KR')}대, ` : ''}{l.asof.replace(/-0?/, '년 ')}월 자료</p>
-                          <a className="secondary" target="_blank" rel="noreferrer" href={kakaoMap(l)}>카카오맵에서 보기</a>
-                        </div>
+                        <LotInfo lot={l} />
                       )}
                     </li>
                   ))}
@@ -690,10 +700,27 @@ export function App() {
           </>
         )}
       </main>
-      {view === 'search' && places && <Search key={aim} places={places} color={aim === 'start' ? tone(people[active].color, theme) : undefined} label={{ start: '출발지', from: '출발지', to: '도착지', look: '장소' }[aim]} choose={choose} address={address} {...(aim === 'start' && { who: people[active].name, placed: !!people[active].spot, rename: (n: string) => setPeople(people.map((p, i) => (i === active ? { ...p, name: n } : p))) })} pick={aim === 'look' ? undefined : pick} />}
+      {view === 'search' && places && <Search key={aim} places={places} color={aim === 'start' ? tone(people[active].color, theme) : undefined} label={{ start: '출발지', from: '출발지', to: '도착지', look: '장소' }[aim]} choose={choose} address={address} named={named} {...(aim === 'start' && { who: people[active].name, placed: !!people[active].spot, rename: (n: string) => setPeople(people.map((p, i) => (i === active ? { ...p, name: n } : p))) })} pick={aim === 'look' ? undefined : pick} />}
       {view === 'settings' && <SettingsPage settings={settings} change={change} help={() => open('help')} />}
       {view === 'help' && <Help />}
     </>
+  );
+}
+
+/** 주차장 하나의 요금과 운영시간 */
+function LotInfo({ lot: l, full }: { lot: Lot; /** 지도 링크를 뺀다 */ full?: boolean }) {
+  return (
+    <div className="lot">
+      <dl>
+        {l.fee && [60, 120, 240].map((m) => <div key={m}><dt>{m / 60}시간</dt><dd>{won(feeFor(l, m))}</dd></div>)}
+        {l.day > 0 && <div><dt>하루</dt><dd>{won(l.day)}</dd></div>}
+      </dl>
+      {l.fee && <p>{l.fee[0] > 0 ? `처음 ${l.fee[0]}분 ${won(l.fee[1])}, 그 뒤 ` : ''}{l.fee[2]}분마다 {won(l.fee[3])}</p>}
+      {l.price === 'part' && <p>시간이나 요일에 따라 무료일 때가 있어요.</p>}
+      <p>{new Set(l.hours).size === 1 ? `매일 ${opening(l.hours[0])}` : `평일 ${opening(l.hours[0])}, 토요일 ${opening(l.hours[1])}, 공휴일 ${opening(l.hours[2])}`}</p>
+      <p>{l.slots ? `${l.slots.toLocaleString('ko-KR')}대, ` : ''}{l.asof.replace(/-0?/, '년 ')}월 자료</p>
+      {!full && <a className="secondary" target="_blank" rel="noreferrer" href={kakaoMap(l)}>카카오맵에서 보기</a>}
+    </div>
   );
 }
 

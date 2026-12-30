@@ -137,3 +137,60 @@ test('지도에서 거리를 잰다', async ({ page }) => {
   await page.getByRole('button', { name: '하나 지우기' }).click();
   await expect(heading(page, '거리 재기')).toBeVisible();
 });
+
+test('주차장을 지도에 모두 보고, 눌러서 요금을 본다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openMap(page);
+  const toggle = async () => {
+    await page.getByRole('button', { name: '지도 도구' }).click();
+    await page.getByRole('button', { name: '주차장', exact: true }).click();
+  };
+  await toggle();
+  await expect(page.getByText('요금은 2시간 기준이에요')).toBeVisible();
+  await page.getByRole('button', { name: '장소 검색' }).click();
+  await page.getByRole('textbox', { name: '장소 이름' }).fill('종로3가역');
+  await page.locator('.search li button').first().click();
+  // 청계천 옆의 주차장은 종로3가역 표시에서 왼쪽 아래에 있다.
+  await expect(async () => {
+    const pin = (await page.locator('.pin').boundingBox({ timeout: 500 }))!;
+    await page.mouse.click(pin.x + pin.width / 2 - 74, pin.y + pin.height + 167);
+    await expect(page.locator('.lot')).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+  await expect(page.locator('.lot')).toContainText('2시간18,000원');
+  await expect(page.locator('.panel')).toContainText('주차장');
+  // 다시 열어도 켜져 있고, 끌 수 있다.
+  await openMap(page);
+  await page.getByRole('button', { name: '지도 도구' }).click();
+  const button = page.getByRole('button', { name: '주차장', exact: true });
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
+  await button.click();
+  await page.getByRole('button', { name: '지도 도구' }).click();
+  await expect(button).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('주차장 자료를 읽지 못하면 알리고 다시 끈다', async ({ page }) => {
+  await page.route('**/data/parking.bin', (route) => route.abort());
+  await openMap(page);
+  await page.getByRole('button', { name: '지도 도구' }).click();
+  await page.getByRole('button', { name: '주차장', exact: true }).click();
+  await expect(page.getByText('주차장 자료를 읽지 못했어요')).toBeVisible();
+  await page.getByRole('button', { name: '지도 도구' }).click();
+  await expect(page.getByRole('button', { name: '주차장', exact: true })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('옆으로 미는 줄은 위아래로 흔들리지 않는다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page);
+  const still = async (row: string) => {
+    const at = page.locator(row);
+    await expect(at).toBeVisible();
+    expect(await at.evaluate((e) => { e.scrollTop = 20; return [e.scrollTop, e.scrollHeight - e.clientHeight, getComputedStyle(e).touchAction]; })).toEqual([0, 0, 'pan-x']);
+  };
+  await choose(page, 0, '강남역');
+  await choose(page, 1, '홍대입구역');
+  await find(page);
+  await still('.chips');
+  await still('.options');
+  await page.locator('.times button').first().click();
+  await still('.whose');
+});

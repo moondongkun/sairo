@@ -1,6 +1,6 @@
-import { AddressBook, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, Distances, dullness, INF, MeetingFinder, nearestNode, parseAddress, parseLot, placesByNode, rankReaching, recommend, tracePath, TransitFinder, walkTime, withIntercity, type Incoming, type Intercity, type Journey, type Leg, type Place, type Reaching, type RoadNetwork } from '@sairo/engine';
+import { AddressBook, buildIncoming, buildOrdered, decodeNetwork, decodeTransit, Distances, dullness, INF, MeetingFinder, NameBook, nearestNode, parseAddress, parseLot, placesByNode, rankReaching, recommend, tracePath, TransitFinder, walkTime, withIntercity, type Incoming, type Intercity, type Journey, type Leg, type Place, type Reaching, type RoadNetwork } from '@sairo/engine';
 import { lineName } from './lines';
-import type { AddressRequest, Found, Part, Rails, Reply, Request, Spot, WayRequest, Ways } from './protocol';
+import type { AddressRequest, NameRequest, Found, Part, Rails, Reply, Request, Spot, WayRequest, Ways } from './protocol';
 
 const post = (reply: Reply, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(reply, transfer);
 
@@ -66,35 +66,45 @@ const streets = ready.then(() => new Promise<number>((done) => setTimeout(() => 
   done(performance.now() - before);
 })));
 
-const books = new Map<string, Promise<AddressBook>>();
-/** 주소 자료는 처음 찾을 때 읽는다. 실패하면 다음에 다시 읽는다. */
-function book(file: 'address.bin' | 'lots.bin'): Promise<AddressBook> {
-  let ready = books.get(file);
-  if (!ready) {
-    ready = (async () => {
-      const response = await fetch(new URL(`/data/${file}`, self.location.origin));
-      if (!response.ok || !response.body) throw new Error(`${file}: ${response.status}`);
-      return new AddressBook(new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
-    })();
-    ready.catch(() => books.delete(file));
-    books.set(file, ready);
-  }
-  return ready;
+async function unpack(file: string): Promise<Uint8Array> {
+  const response = await fetch(new URL(`/data/${file}`, self.location.origin));
+  if (!response.ok || !response.body) throw new Error(`${file}: ${response.status}`);
+  return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+/** 찾기 자료는 처음 찾을 때 한 번만 읽는다. 실패하면 다음에 다시 읽는다. */
+function once<T>(load: () => Promise<T>): () => Promise<T> {
+  let made: Promise<T> | undefined;
+  return () => {
+    if (!made) { made = load(); made.catch(() => { made = undefined; }); }
+    return made;
+  };
+}
+const roads = once(async () => new AddressBook(await unpack('address.bin')));
+const lots = once(async () => new AddressBook(await unpack('lots.bin')));
+const names = once(async () => { const [bytes, book] = await Promise.all([unpack('names.bin'), roads()]); return new NameBook(bytes, book); });
+
+async function named({ name, near }: NameRequest) {
+  try {
+    // 번호까지 맞는 주소가 있으면 이름으로는 찾지 않는다.
+    if ((await addresses(name))?.some((h) => h.match !== 'road')) return [];
+    return (await names()).search(name, 12, near ?? undefined);
+  } catch { return null; }
 }
 async function addresses(text: string) {
   try {
-    const road = parseAddress(text), hits = road ? (await book('address.bin')).find(road) : [];
+    const road = parseAddress(text), hits = road ? (await roads()).find(road) : [];
     if (hits.some((h) => h.match === 'exact')) return hits;
     // 종로구 세종로처럼 이름이 '로'로 끝나는 동도 있어, 길에 없는 번호는 지번에서도 찾는다.
     const lot = road ? (road.main ? { ...road, lot: true } : null) : parseLot(text);
     if (!lot) return hits;
-    const lots = (await book('lots.bin')).find(lot);
-    return road ? [...lots.filter((h) => h.match === 'exact'), ...hits] : lots;
+    const found = (await lots()).find(lot);
+    return road ? [...found.filter((h) => h.match === 'exact'), ...hits] : found;
   } catch { return null; }
 }
 
-self.onmessage = async ({ data }: MessageEvent<Request | WayRequest | AddressRequest>) => {
+self.onmessage = async ({ data }: MessageEvent<Request | WayRequest | AddressRequest | NameRequest>) => {
   if ('address' in data) return post({ type: 'addresses', id: data.id, hits: await addresses(data.address) });
+  if ('name' in data) return post({ type: 'names', id: data.id, hits: await named(data) });
   await ready;
   const streetsMs = await streets;
   if ('from' in data) return post({ type: 'ways', id: data.id, ways: ways(data) });

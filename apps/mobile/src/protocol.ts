@@ -1,4 +1,4 @@
-import type { AddressHit, Goal, Place } from '@sairo/engine';
+import type { AddressHit, Goal, NameHit, Place } from '@sairo/engine';
 
 export type Mode = 'transit' | 'car';
 export interface Spot { label: string; lon: number; lat: number }
@@ -44,11 +44,13 @@ export interface Rails {
   stops: (Spot & { lines: string[]; from: 'far' | 'near' })[];
 }
 export interface AddressRequest { id: number; address: string }
+export interface NameRequest { id: number; name: string; /** 이름이 같으면 이곳에서 가까운 곳을 앞에 둔다 */ near: { lon: number; lat: number } | null }
 
 export type Request = { id: number; spots: (Spot & { mode: Mode })[]; goal: Goal; /** 놀거리가 많은 곳을 앞에 둔다 */ lively: boolean };
 export type Reply =
   | { type: 'ready'; places: Place[]; rails: Rails }
   | { type: 'addresses'; id: number; /** 주소 자료를 읽지 못하면 null */ hits: AddressHit[] | null }
+  | { type: 'names'; id: number; /** 자료를 읽지 못하면 null */ hits: NameHit[] | null }
   | { type: 'ways'; id: number; ways: Ways }
   | { type: 'failed'; message: string }
   | { type: 'found'; id: number; found: Found }
