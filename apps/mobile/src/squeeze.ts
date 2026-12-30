@@ -14,6 +14,8 @@ class Spring {
 type Pen = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** 오르기 시작, 다 오름, 볼이 빠져나옴, 다 나옴(초) */
 const START = 0.05, TOP = 1.35, POP = 1.6, DONE = 2.5;
+/** 다 나올 때까지와 틈이 열릴 때 시간을 이만큼 빨리 흘린다. 다 나오는 데 1.85초쯤 걸린다. */
+const PACE = 1.35;
 /** 얼굴 가운데가 틈에서 떨어진 거리(칸). 다 나왔을 때와 숨었을 때 */
 const UP = -68, HIDDEN = 86;
 const clamp = (x: number, low = 0, high = 1) => Math.min(high, Math.max(low, x));
@@ -60,7 +62,7 @@ export class Squeeze {
 
   /** 시간을 흘린다. 화면이 잠깐 멈췄어도 건너뛰지 않고 이어서 움직인다. */
   advance(seconds: number): void {
-    for (let left = Math.min(seconds, 1 / 24); left > 0; left -= 1 / 240) this.step(Math.min(left, 1 / 240));
+    for (let left = Math.min(seconds, 1 / 24) * (this.out && !this.leaving ? 1 : PACE); left > 0; left -= 1 / 240) this.step(Math.min(left, 1 / 240));
   }
 
   private step(dt: number): void {
