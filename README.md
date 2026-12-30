@@ -33,10 +33,10 @@ The search runs on the phone. Starting points never leave the device, and the ap
 - **Places with more to do first:** a place with little to do counts as up to 15 minutes further away for everyone, so a lively area wins over a quiet station nearby. It is on by default, explained in the app, and can be switched off in settings. See [docs/hot-places.md](docs/hot-places.md).
 - **3D map:** buildings, and a column of light at each place that is taller where there is more to do.
 - **Real meeting places:** stations, terminals and busy neighbourhoods rather than a point in the middle of a road. Next to the best place, the app suggests two others at least 1 km apart.
-- **Address search:** type a road-name address such as 진관4로 48-8, or a lot-number address such as 봉천동 1658-1, and start from there. The search runs on the phone. A number missing from the data is placed between its neighbours and labelled as an estimate. See [docs/address.md](docs/address.md).
+- **Address search:** type a road-name address such as 진관4로 48-8, a lot-number address such as 봉천동 1658-1, or the name of an apartment complex or building, and start from there. The search runs on the phone. A number missing from the data is placed between its neighbours and labelled as an estimate, and a slightly misspelt name finds the closest one. See [docs/address.md](docs/address.md).
 - **Names:** give each person a name, shown on the map, in the result and in directions. Names stay in memory and are gone when the app closes.
 - **Exact starting points:** press and hold the map to start from there, drag a start point on the map to move it, or pick a spot on a zoomed-in map and save it by name (for example 우리 집). Saved places stay on the phone.
-- **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines drawn along the real tracks, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
+- **Map tools:** place search, directions by transit, car or foot, restaurants and cafés nearby, saved places, subway lines drawn along the real tracks, every public parking lot in the data with its fee, and distance measuring. See [docs/map-features.md](docs/map-features.md) for what is and is not included.
 - **Step-by-step transit guidance:** pick one of the people and follow their route: walk, board, get off. With location permission it moves to the next step by itself; the location stays on the phone.
 - **Parking for drivers:** car parks within 1 km of the place, with the price for 1, 2 and 4 hours. Mostly public car parks, and no live availability.
 - **Links out:** driving guidance in Kakao Map and restaurant reviews in Naver Map.
@@ -98,6 +98,7 @@ On Windows, use `.\gradlew.bat`. Keep the checkout on a path without Korean char
 | --- | --- |
 | `npm test` | Engine: both searches against Dijkstra on random networks, data formats, recommendations |
 | `npm run e2e -w apps/mobile` | The app in a browser with the real networks: transit, mixed groups, unreachable groups, back navigation, no background map, reduced motion |
+| `npm run bench:app` | Time of each step of the app's own worker, with a fingerprint of its results |
 | `npm run bench` | Speed and exactness of five driving searches on the nationwide network |
 | `node bench/accuracy/transit.ts` | Subway rides against real trains, and the bus model against measured times |
 
