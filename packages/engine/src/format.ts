@@ -89,7 +89,9 @@ export function nearestNode(g: RoadNetwork, lon: number, lat: number, maxMeters 
   const px = lon * 1e5, py = lat * 1e5, scale = Math.cos((lat * Math.PI) / 180);
   let best = -1, min = (maxMeters / 1.11195) ** 2;
   for (let v = 0; v < g.n; v++) {
-    const dy = g.y[v] - py, dx = (g.x[v] - px) * scale, d = dx * dx + dy * dy;
+    const dy = g.y[v] - py;
+    if (dy * dy >= min) continue;
+    const dx = (g.x[v] - px) * scale, d = dx * dx + dy * dy;
     if (d < min && g.snap[v]) { min = d; best = v; }
   }
   return best;

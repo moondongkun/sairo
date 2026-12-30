@@ -5,7 +5,9 @@ const channel = process.env.CI ? undefined : 'chrome';
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 60_000,
+  // CI 컴퓨터는 실행마다 속도가 두 배 넘게 다르다. 앱의 빠르기는 meet.spec.ts에서 따로 잰다.
+  timeout: process.env.CI ? 180_000 : 60_000,
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure', screenshot: 'only-on-failure' },

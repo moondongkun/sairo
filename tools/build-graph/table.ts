@@ -4,8 +4,9 @@ import { inflateRawSync } from 'node:zlib';
 export type Row = Record<string, string>;
 
 /** 첫 줄이 열 이름인 CSV를 읽는다. 공공데이터는 UTF-8과 CP949가 섞여 있다. */
-export function readCsv(path: URL): Row[] {
-  const bytes = readFileSync(path);
+export const readCsv = (path: URL): Row[] => readCsvBytes(readFileSync(path));
+
+export function readCsvBytes(bytes: Uint8Array): Row[] {
   let text: string;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { text = new TextDecoder('euc-kr').decode(bytes); }
   const rows: string[][] = [];
@@ -23,6 +24,26 @@ export function readCsv(path: URL): Row[] {
   }
   if (field || row.length) { row.push(field); rows.push(row); }
   return toRows(rows);
+}
+
+/** 큰 CSV를 한 줄씩 읽는다. 칸 안의 줄바꿈은 없다고 본다. */
+export function* readLines(bytes: Buffer): Generator<string[]> {
+  for (let from = 0; from < bytes.length;) {
+    let to = bytes.indexOf(10, from);
+    if (to < 0) to = bytes.length;
+    const line = bytes.toString('utf8', from, to).trim(), out: string[] = [];
+    from = to + 1;
+    if (!line) continue;
+    for (let i = 0; i <= line.length;) {
+      const quoted = line[i] === '"';
+      let end = quoted ? line.indexOf('"', i + 1) : line.indexOf(',', i);
+      while (quoted && line[end + 1] === '"') end = line.indexOf('"', end + 2);
+      if (end < 0) end = line.length;
+      out.push(line.slice(quoted ? i + 1 : i, end));
+      i = end + (quoted ? 2 : 1);
+    }
+    yield out;
+  }
 }
 
 /** 엑셀 파일의 첫 시트를 읽는다. */

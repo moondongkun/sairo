@@ -13,8 +13,9 @@
     "test": "node --test \"packages/engine/test/*.test.ts\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"packages/engine/src/**\" \"packages/engine/test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "graph": "node --max-old-space-size=12000 tools/build-graph/build.ts && node --max-old-space-size=8000 tools/build-graph/build-transit.ts",
+    "graph": "node --max-old-space-size=12000 tools/build-graph/build.ts && node --max-old-space-size=8000 tools/build-graph/build-transit.ts && node --max-old-space-size=8000 tools/build-graph/build-rails.ts && node tools/build-graph/build-hot.ts && node tools/build-graph/build-intercity.ts && node tools/build-graph/build-parking.ts && node --max-old-space-size=8000 tools/build-graph/build-address.ts && node --max-old-space-size=8000 tools/build-graph/build-lots.ts && node --max-old-space-size=9000 tools/build-graph/build-names.ts",
     "bench": "node --max-old-space-size=8000 bench/run.ts",
+    "bench:app": "node bench/app.ts",
     "data": "node tools/data/download.ts"
   },
   "devDependencies": {

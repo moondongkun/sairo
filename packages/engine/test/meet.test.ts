@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildOutgoing, dijkstra, Phast, Simultaneous } from '../../../bench/baselines.ts';
-import { allDistances, buildIncoming, INF, MeetingFinder, tracePath, type Goal } from '../src/index.ts';
+import { allDistances, buildIncoming, Distances, INF, MeetingFinder, tracePath, type Goal } from '../src/index.ts';
 import { random, randomNetwork } from './network.ts';
 
 test('무작위 질의 10,000개에서 다익스트라 정답과 같다', () => {
@@ -12,7 +12,8 @@ test('무작위 질의 10,000개에서 다익스트라 정답과 같다', () => 
     const g = buildOutgoing(net.n, net.tail, net.head, net.forward, net.backward);
     const places: number[] = [];
     for (let v = 0; v < net.n; v++) if (rnd() < 0.25) places.push(v);
-    const finder = new MeetingFinder(net.hierarchy, places);
+    const extra = places.map(() => (rnd() < 0.3 ? 0 : Math.floor(rnd() * 120)));
+    const finder = new MeetingFinder(net.hierarchy, places, extra);
     const together = new Simultaneous(g, places);
     const phast = new Phast(net.hierarchy, places, false);
     const rphast = new Phast(net.hierarchy, places, true);
@@ -20,20 +21,23 @@ test('무작위 질의 10,000개에서 다익스트라 정답과 같다', () => 
     for (let q = 0; q < 20; q++, queries++) {
       const sources = Array.from({ length: 1 + Math.floor(rnd() * 8) }, () => Math.floor(rnd() * net.n));
       const goal: Goal = rnd() < 0.5 ? 'fair' : 'quick';
-      const expected = places
-        .map((p) => sources.map((s) => all[s][p]))
-        .filter((t) => t.every((x) => x < INF))
-        .map((t) => ({ max: Math.max(...t), sum: t.reduce((a, b) => a + b, 0) }))
-        .sort((a, b) => (goal === 'fair' ? a.max - b.max || a.sum - b.sum : a.sum + a.max - b.sum - b.max));
-      const actual: { max: number; sum: number }[] = [];
+      // 덧붙는 시간을 넣은 순위와 시간만 본 순위를 번갈아 확인한다.
+      const timeOnly = rnd() < 0.5;
+      const cost = (times: number[], place: number) => {
+        const max = Math.max(...times), sum = times.reduce((a, b) => a + b, 0), more = timeOnly ? 0 : extra[places.indexOf(place)];
+        return goal === 'fair' ? [max + more, sum] : [sum + max + (times.length + 1) * more];
+      };
+      const reachable = places.map((p) => ({ p, t: sources.map((s) => all[s][p]) })).filter(({ t }) => t.every((x) => x < INF));
+      const expected = reachable.map(({ p, t }) => cost(t, p)).sort((a, b) => a[0] - b[0] || (a[1] ?? 0) - (b[1] ?? 0));
+      const actual: number[][] = [];
       finder.search(sources, goal, (m) => {
         assert.deepEqual(m.times, sources.map((s) => all[s][m.node]));
-        actual.push({ max: Math.max(...m.times), sum: m.times.reduce((a, b) => a + b, 0) });
+        actual.push(cost(m.times, m.node));
         return true;
-      });
+      }, timeOnly);
       // 첫 장소만이 아니라 전체 순위가 같아야 한다.
-      assert.deepEqual(actual.map((x) => (goal === 'fair' ? x : x.sum + x.max)), expected.map((x) => (goal === 'fair' ? x : x.sum + x.max)));
-      const fairest = expected.length ? Math.min(...expected.map((x) => x.max)) : INF;
+      assert.deepEqual(actual, expected);
+      const fairest = reachable.length ? Math.min(...reachable.map(({ t }) => Math.max(...t))) : INF;
       if (!expected.length) unreachable++;
       assert.equal(together.run(sources), fairest);
       assert.equal(phast.run(sources), fairest);
@@ -62,6 +66,34 @@ test('전체 시간과 경로가 정확하다', () => {
       assert.equal(path.edges.length, path.nodes.length - 1);
     }
   }
+});
+
+test('필요한 곳까지만 구한 시간도 다익스트라 정답과 같다', () => {
+  const rnd = random(31);
+  let skipped = 0;
+  for (let round = 0; round < 3000; round++) {
+    const net = randomNetwork(rnd), g = buildOutgoing(net.n, net.tail, net.head, net.forward, net.backward);
+    const source = Math.floor(rnd() * net.n), expected = new Int32Array(net.n), { low } = new MeetingFinder(net.hierarchy, []);
+    dijkstra(g, source, expected);
+    const dist = new Distances(net.hierarchy, low, source);
+    // 하나씩 묻기와 범위 넓히기를 섞는다.
+    for (let step = 0; step < 4; step++) {
+      const t = Math.floor(rnd() * net.n);
+      assert.equal(dist.at(t), expected[t]);
+      const limit = Math.floor(rnd() * 200) * (step + 1), inside = new Set<number>();
+      dist.within(limit);
+      for (let i = 0; i < dist.spans.length; i += 2) for (let v = dist.spans[i]; v <= dist.spans[i + 1]; v++) inside.add(v);
+      skipped += net.n - inside.size;
+      for (let v = 0; v < net.n; v++) {
+        if (expected[v] <= limit) { assert.equal(dist.time[v], expected[v]); assert.ok(inside.has(v)); }
+        else assert.ok(dist.time[v] > limit);
+        // 건너뛴 곳에는 limit 안에 닿는 이웃이 없다.
+        if (!inside.has(v)) for (let e = 0; e < net.tail.length; e++) if (net.tail[e] === v) assert.ok(expected[net.head[e]] > limit);
+      }
+    }
+    for (let v = 0; v < net.n; v++) assert.equal(dist.at(v), expected[v]);
+  }
+  assert.ok(skipped > 0, '건너뛰는 경우도 시험해야 한다');
 });
 
 test('출발지 수가 범위를 벗어나면 거절한다', () => {

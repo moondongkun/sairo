@@ -6,6 +6,12 @@ export async function open(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: '중간지점 찾기' })).toBeVisible({ timeout: 30_000 });
 }
 
+/** 여는 화면이 걷힌 뒤 시작한다. 마우스를 좌표로 움직이면 Playwright가 가린 화면을 기다려 주지 않는다. */
+export async function openMap(page: Page): Promise<void> {
+  await open(page);
+  await expect(page.locator('.hello')).toHaveCount(0, { timeout: 20_000 });
+}
+
 /** n번째 사람(0부터)의 출발지를 이름으로 고른다. */
 export async function choose(page: Page, index: number, query: string, pick = query): Promise<void> {
   const rows = page.locator('.people li');

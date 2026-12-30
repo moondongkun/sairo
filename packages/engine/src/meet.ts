@@ -12,6 +12,11 @@ export interface Meeting {
   times: number[];
 }
 
+/** 장소에 덧붙은 시간(extra)은 모두가 그만큼 더 걸린 것으로 친다. */
+export function meetingCost(max: number, sum: number, people: number, extra: number, goal: Goal): number {
+  return goal === 'fair' ? (max + extra) * FAIR_SCALE + sum : sum + max + (people + 1) * extra;
+}
+
 export interface SearchStats {
   expanded: number;
 }
@@ -24,12 +29,17 @@ const FAIR_SCALE = 2 ** 24;
  */
 export class MeetingFinder {
   readonly h: Hierarchy;
-  private readonly low: Int32Array;
+  /** v의 하위 구역은 [low[v], v]다 */
+  readonly low: Int32Array;
   private readonly firstChild: Int32Array;
   private readonly sibling: Int32Array;
   private readonly roots: number[] = [];
   private readonly isPlace: Uint8Array;
   private readonly hasPlace: Uint8Array;
+  /** 장소마다 덧붙는 시간(0.1초) */
+  private readonly extra: Int32Array;
+  /** v의 하위 구역 안 장소의 가장 작은 extra */
+  private readonly leastExtra: Int32Array;
   /** 상향 간선 (v, u)마다: u에서 v의 하위 구역 안 가장 가까운 장소까지의 시간 */
   private readonly reach: Int32Array;
   private readonly dist: Int32Array;
@@ -37,7 +47,7 @@ export class MeetingFinder {
   private touched: number[] = [];
   private readonly heap = new Heap();
 
-  constructor(h: Hierarchy, places: ArrayLike<number>) {
+  constructor(h: Hierarchy, places: ArrayLike<number>, extra?: ArrayLike<number>) {
     const { n, first, head } = h;
     this.h = h;
     this.low = new Int32Array(n);
@@ -56,25 +66,33 @@ export class MeetingFinder {
     }
     this.isPlace = new Uint8Array(n);
     this.hasPlace = new Uint8Array(n);
+    this.extra = new Int32Array(n);
+    this.leastExtra = new Int32Array(n);
     this.reach = new Int32Array(head.length);
     this.dist = new Int32Array(n * MAX_PEOPLE).fill(INF);
-    this.setPlaces(places);
+    this.setPlaces(places, extra);
   }
 
-  /** 후보 장소를 바꾼다. */
-  setPlaces(places: ArrayLike<number>): void {
+  /** 후보 장소를 바꾼다. extra는 장소마다 덧붙일 시간(0.1초, 0 이상)이다. */
+  setPlaces(places: ArrayLike<number>, extra?: ArrayLike<number>): void {
     const { n, first, head, down } = this.h;
-    const { reach, isPlace, hasPlace } = this;
+    const { reach, isPlace, hasPlace, leastExtra } = this;
     isPlace.fill(0);
     hasPlace.fill(0);
     reach.fill(INF);
-    for (let i = 0; i < places.length; i++) isPlace[places[i]] = 1;
+    this.extra.fill(0);
+    leastExtra.fill(INF);
+    for (let i = 0; i < places.length; i++) {
+      isPlace[places[i]] = 1;
+      this.extra[places[i]] = extra?.[i] ?? 0;
+    }
     // inside[v]: v에서 v의 하위 구역 안 가장 가까운 장소까지의 시간
     const inside = new Int32Array(n).fill(INF);
     for (let v = 0; v < n; v++) {
       if (isPlace[v]) {
         inside[v] = 0;
         hasPlace[v] = 1;
+        if (this.extra[v] < leastExtra[v]) leastExtra[v] = this.extra[v];
       }
       if (!hasPlace[v]) continue;
       const begin = first[v], end = first[v + 1];
@@ -85,6 +103,7 @@ export class MeetingFinder {
       if (begin === end) continue;
       const parent = head[begin];
       hasPlace[parent] = 1;
+      if (leastExtra[v] < leastExtra[parent]) leastExtra[parent] = leastExtra[v];
       if (reach[begin] < inside[parent]) inside[parent] = reach[begin];
       let p = first[parent];
       for (let a = begin + 1; a < end; a++) {
@@ -96,14 +115,15 @@ export class MeetingFinder {
 
   /**
    * 좋은 장소부터 차례로 accept에 넘긴다. accept가 false를 돌려주면 멈춘다.
-   * 순서대로 나오므로 원하는 개수만 찾고 끝낼 수 있다.
+   * 순서대로 나오므로 원하는 개수만 찾고 끝낼 수 있다. timeOnly면 extra를 빼고 시간만 비교한다.
    */
-  search(sources: ArrayLike<number>, goal: Goal, accept: (m: Meeting) => boolean): SearchStats {
+  search(sources: ArrayLike<number>, goal: Goal, accept: (m: Meeting) => boolean, timeOnly = false): SearchStats {
     const k = sources.length;
     if (k < 1 || k > MAX_PEOPLE) throw new RangeError(`출발지는 1~${MAX_PEOPLE}개여야 합니다`);
     const { first, head, up, down } = this.h;
     const { dist, heap, firstChild, sibling, hasPlace, isPlace } = this;
     const K = MAX_PEOPLE;
+    const weight = timeOnly ? 0 : 1;
     let expanded = 0;
     heap.clear();
 
@@ -126,7 +146,7 @@ export class MeetingFinder {
       }
     }
 
-    for (const r of this.roots) if (hasPlace[r]) this.pushCell(r, sources, k, goal);
+    for (const r of this.roots) if (hasPlace[r]) this.pushCell(r, sources, k, goal, weight);
 
     while (heap.size > 0) {
       const key = heap.minKey();
@@ -156,7 +176,7 @@ export class MeetingFinder {
         }
         if (isPlace[v]) {
           for (let i = 0; i < k; i++) this.lower[i] = dist[base + i];
-          const cost = this.cost(k, goal);
+          const cost = this.cost(k, goal, weight * this.extra[v]);
           if (cost < Infinity) heap.push(cost, ~v);
         }
         let only = -1, count = 0;
@@ -167,7 +187,7 @@ export class MeetingFinder {
           }
         }
         if (count === 1) {
-          const cost = this.cellCost(only, sources, k, goal);
+          const cost = this.cellCost(only, sources, k, goal, weight);
           if (cost === Infinity) break;
           if (cost <= key || heap.size === 0 || cost <= heap.minKey()) {
             v = only;
@@ -175,7 +195,7 @@ export class MeetingFinder {
           }
           heap.push(cost, only);
         } else if (count > 1) {
-          for (let c = firstChild[v]; c >= 0; c = sibling[c]) if (hasPlace[c]) this.pushCell(c, sources, k, goal);
+          for (let c = firstChild[v]; c >= 0; c = sibling[c]) if (hasPlace[c]) this.pushCell(c, sources, k, goal, weight);
         }
         break;
       }
@@ -196,13 +216,13 @@ export class MeetingFinder {
     return found;
   }
 
-  private pushCell(v: number, sources: ArrayLike<number>, k: number, goal: Goal): void {
-    const cost = this.cellCost(v, sources, k, goal);
+  private pushCell(v: number, sources: ArrayLike<number>, k: number, goal: Goal, weight: number): void {
+    const cost = this.cellCost(v, sources, k, goal, weight);
     if (cost < Infinity) this.heap.push(cost, v);
   }
 
   /** v의 하위 구역에 있는 어떤 장소도 이 값보다 좋을 수 없다. */
-  private cellCost(v: number, sources: ArrayLike<number>, k: number, goal: Goal): number {
+  private cellCost(v: number, sources: ArrayLike<number>, k: number, goal: Goal, weight: number): number {
     const { first, head } = this.h;
     const { dist, reach, lower, low } = this;
     const end = first[v + 1];
@@ -219,10 +239,10 @@ export class MeetingFinder {
         if (d < lower[i]) lower[i] = d;
       }
     }
-    return this.cost(k, goal);
+    return this.cost(k, goal, weight * this.leastExtra[v]);
   }
 
-  private cost(k: number, goal: Goal): number {
+  private cost(k: number, goal: Goal, extra: number): number {
     let max = 0, sum = 0;
     for (let i = 0; i < k; i++) {
       const d = this.lower[i];
@@ -230,7 +250,7 @@ export class MeetingFinder {
       sum += d;
     }
     if (max >= INF) return Infinity;
-    return goal === 'fair' ? max * FAIR_SCALE + sum : sum + max;
+    return meetingCost(max, sum, k, extra, goal);
   }
 }
 

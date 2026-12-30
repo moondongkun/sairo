@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
 import { gunzipSync } from 'node:zlib';
-import { buildOrdered, decodeNetwork, INF, MeetingFinder, nearestNode, type Goal } from '../packages/engine/src/index.ts';
+import { buildOrdered, decodeNetwork, dullness, INF, meetingCost, MeetingFinder, nearestNode, placesByNode, type Goal, type Place } from '../packages/engine/src/index.ts';
 import { buildOutgoing, dijkstra, Phast, Simultaneous } from './baselines.ts';
 
 const load = (f: string) => gunzipSync(readFileSync(new URL(`../data/graph/${f}`, import.meta.url)));
@@ -10,9 +10,11 @@ const clock = <T>(run: () => T): [T, number] => { const t = performance.now(); c
 const files = ['roads.bin', 'places.bin'].map(load);
 const [g, decodeMs] = clock(() => decodeNetwork(files[0]));
 const [h, buildMs] = clock(() => buildOrdered(g.n, g));
-const places: { name: string; kind: string; x: number; y: number; node?: number }[] = JSON.parse(files[1].toString());
+const places: Place[] = JSON.parse(files[1].toString());
 const nodes = [...new Set(places.filter((p) => p.node !== undefined).map((p) => p.node!))];
 const [finder, finderMs] = clock(() => new MeetingFinder(h, nodes));
+// 앱이 기본으로 쓰는, 놀거리를 함께 보는 탐색
+const byNode = placesByNode(places), extra = nodes.map((v) => dullness(byNode.get(v)!)), hotFinder = new MeetingFinder(h, nodes, extra), hotTimes: number[] = [];
 console.log(`준비: 읽기 ${decodeMs.toFixed(0)}ms, 계층 ${buildMs.toFixed(0)}ms, 장소 ${finderMs.toFixed(0)}ms, 후보 ${nodes.length}곳`);
 
 const out = buildOutgoing(g.n, g.tail, g.head, g.forward, g.backward);
@@ -35,7 +37,7 @@ function sources(k: number, scope: string): number[] {
 const names = ['다익스트라', '동시 확장', 'PHAST', 'RPHAST', '새 알고리즘'];
 const rows: string[] = [];
 const ours: number[] = [];
-let queries = 0, wrong = 0, unreachable = 0, longRatio = 0;
+let queries = 0, wrong = 0, hotWrong = 0, unreachable = 0, longRatio = 0;
 const dist = Array.from({ length: 6 }, () => new Int32Array(g.n));
 for (const scope of ['같은 도시', '전국']) for (const k of [2, 4, 6]) {
   const times: number[][] = names.map(() => []);
@@ -53,6 +55,14 @@ for (const scope of ['같은 도시', '전국']) for (const k of [2, 4, 6]) {
     queries++;
     [a, b, c, d, e].forEach((t, i) => times[i].push(t));
     ours.push(e);
+    hotTimes.push(clock(() => hotFinder.best(s))[1]);
+    for (const goal of ['fair', 'quick'] as Goal[]) {
+      const total = (t: number[], more: number) => meetingCost(Math.max(...t), t.reduce((p, q) => p + q, 0), t.length, more, goal);
+      const truth = nodes.map((p, i) => ({ t: s.map((_, j) => dist[j][p]), more: extra[i] })).filter(({ t }) => t.every((v) => v < INF)).map(({ t, more }) => total(t, more)).sort((p, q) => p - q).slice(0, 5);
+      const found: number[] = [];
+      hotFinder.search(s, goal, (r) => found.push(total(r.times, extra[nodes.indexOf(r.node)])) < 5);
+      if (JSON.stringify(truth) !== JSON.stringify(found)) { hotWrong++; break; }
+    }
     let ok = true;
     for (const goal of ['fair', 'quick'] as Goal[]) {
       const score = (t: number[]) => Math.max(...t) * (goal === 'fair' ? 2 ** 24 : 1) + t.reduce((p, q) => p + q, 0);
@@ -74,7 +84,7 @@ for (const scope of ['같은 도시', '전국']) for (const k of [2, 4, 6]) {
   if (scope === '전국') longRatio = Math.max(longRatio, 0) || Infinity, longRatio = Math.min(longRatio, at(times[1], 0.5) / at(times[4], 0.5));
   console.log(rows.at(-1));
 }
-const p95 = [...ours].sort((a, b) => a - b)[Math.floor(ours.length * 0.95)];
+const p95Of = (t: number[]) => [...t].sort((a, b) => a - b)[Math.floor(t.length * 0.95)], p95 = p95Of(ours), hotP95 = p95Of(hotTimes);
 const mb = readFileSync(new URL('../data/graph/roads.bin', import.meta.url)).length / 1e6;
 const check = (ok: boolean) => (ok ? '통과' : '**실패**');
 const report = `# 성능 비교 결과
@@ -86,6 +96,7 @@ ${new Date().toLocaleDateString('sv')}, ${cpus()[0].model.trim()}, Node ${proces
 |---|---|---|
 | 전국 질의 ${queries}개에서 정답과 불일치 0건 | ${wrong}건 (갈 수 없는 질의 ${unreachable}개 포함) | ${check(wrong === 0 && queries >= 500)} |
 | p95 20ms 이하 | ${p95.toFixed(2)}ms | ${check(p95 <= 20)} |
+| 놀거리를 함께 볼 때도 불일치 0건, p95 20ms 이하 | ${hotWrong}건, ${hotP95.toFixed(2)}ms | ${check(hotWrong === 0 && hotP95 <= 20)} |
 | 전국 질의에서 동시 확장보다 10배 이상 빠름 | 최소 ${longRatio.toFixed(0)}배 | ${check(longRatio >= 10)} |
 | 도로 데이터 60MB 이하 | ${mb.toFixed(1)}MB | ${check(mb <= 60)} |
 

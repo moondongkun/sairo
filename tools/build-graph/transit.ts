@@ -73,7 +73,7 @@ export function buildTransit(services: Service[]): TransitNetwork {
   const ints = (a: number[]) => Int32Array.from(a);
   return {
     stops: { x: ints(stops.map((s) => Math.round(s.x * 1e5))), y: ints(stops.map((s) => Math.round(s.y * 1e5))), station: Uint8Array.from(stops, (s) => +s.station), name: stops.map((s) => s.name.replace(/\s+/g, ' ')) },
-    walkFirst: ints(walkFirst), walkTo: ints(walkTo), walkTime: ints(walkSpan), lines, railLines,
+    walkFirst: ints(walkFirst), walkTo: ints(walkTo), walkTime: ints(walkSpan), lines, railLines, kinds: Uint8Array.from(lines, (_, i) => +(i >= railLines)),
     runFirst: ints(runFirst), runLine: ints(runLine), at: ints(at), board: ints(board), leave: ints(leave),
     linkFirst: ints(linkFirst), linkTo: ints(linkTo), linkTime: ints(linkTime),
   };

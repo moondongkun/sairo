@@ -1,5 +1,6 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as GlMap } from 'maplibre-gl';
 import type { Found } from './protocol';
+import { tone, type Theme } from './theme';
 
 const VERTEX = `#version 300 es
 layout(location=0) in vec2 corner;
@@ -11,16 +12,25 @@ uniform float u_width;
 out float v_time;
 out float v_side;
 out float v_rank;
+const float NEAR = 1.0;
 void main() {
   vec4 a = u_matrix * vec4(ends.xy, 0.0, 1.0);
   vec4 b = u_matrix * vec4(ends.zw, 0.0, 1.0);
+  // 3D로 기울이면 선의 한쪽이 카메라 뒤로 갈 수 있다. 앞에 있는 부분만 남긴다.
+  float from = 0.0, to = 1.0;
+  if (a.w < NEAR && b.w < NEAR) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (a.w < NEAR) from = (NEAR - a.w) / (b.w - a.w);
+  if (b.w < NEAR) to = (NEAR - a.w) / (b.w - a.w);
+  vec4 whole = b - a;
+  b = a + whole * to;
+  a = a + whole * from;
   vec2 d = (b.xy / b.w - a.xy / a.w) * u_size;
   float len = length(d);
   vec2 n = len > 0.0 ? vec2(-d.y, d.x) / len : vec2(0.0);
   vec4 p = mix(a, b, corner.x);
   p.xy += n * corner.y * u_width * (0.45 + info.z) / u_size * p.w;
   gl_Position = p;
-  v_time = mix(info.x, info.y, corner.x);
+  v_time = mix(info.x, info.y, mix(from, to, corner.x));
   v_side = corner.y;
   v_rank = info.z;
 }`;
@@ -30,6 +40,7 @@ uniform vec3 u_color;
 uniform float u_now;
 uniform float u_tail;
 uniform float u_rest;
+uniform bool u_light;
 in float v_time;
 in float v_side;
 in float v_rank;
@@ -39,10 +50,11 @@ void main() {
   if (age < 0.0) discard;
   float edge = 1.0 - v_side * v_side;
   float front = exp(-age / u_tail);
-  color = vec4(u_color * edge * (front * 0.85 + u_rest * (0.25 + v_rank)), 1.0);
+  float strength = edge * (front * 0.85 + u_rest * (0.25 + v_rank));
+  color = vec4(u_light ? 1.0 - (1.0 - u_color) * min(strength, 1.0) : u_color * strength, 1.0);
 }`;
 
-/** 사람마다 다른 색의 빛을 도착시간 순서로 그린다. 빛을 더하므로 겹친 곳은 흰색에 가까워진다. */
+/** 사람마다 다른 색을 도착시간 순서로 그린다. 어두운 지도에서는 빛을 더해 겹친 곳이 희어지고, 밝은 지도에서는 물감처럼 곱해 겹친 곳이 진해진다. */
 export class WaveLayer implements CustomLayerInterface {
   readonly id = 'wave';
   readonly type = 'custom' as const;
@@ -50,11 +62,14 @@ export class WaveLayer implements CustomLayerInterface {
   private map!: GlMap;
   private program!: WebGLProgram;
   private corner!: WebGLBuffer;
-  private people: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number; color: number[] }[] = [];
+  private people: { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number; color: string }[] = [];
+  private theme: Theme = 'dark';
   private anchor: [number, number] = [0, 0];
   private until = 1;
   now = 0;
   rest = 0.3;
+  /** 다른 길을 보는 동안 빛을 숨긴다. */
+  hidden = false;
 
   onAdd(map: GlMap, context: WebGLRenderingContext | WebGL2RenderingContext): void {
     const gl = (this.gl = context as WebGL2RenderingContext);
@@ -93,9 +108,13 @@ export class WaveLayer implements CustomLayerInterface {
       gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 16);
       gl.vertexAttribDivisor(2, 1);
       gl.bindVertexArray(null);
-      const c = parseInt(colors[i].slice(1), 16);
-      return { vao, buffer, count: data.length / 7, color: [(c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255] };
+      return { vao, buffer, count: data.length / 7, color: colors[i] };
     });
+  }
+
+  paint(theme: Theme): void {
+    this.theme = theme;
+    this.map?.triggerRepaint();
   }
 
   clear(): void {
@@ -108,7 +127,7 @@ export class WaveLayer implements CustomLayerInterface {
   }
 
   render(_gl: WebGLRenderingContext | WebGL2RenderingContext, input: CustomRenderMethodInput): void {
-    if (!this.people.length) return;
+    if (!this.people.length || this.hidden) return;
     const gl = this.gl, m = input.defaultProjectionData.mainMatrix as unknown as ArrayLike<number>, [x, y] = this.anchor;
     // 원점을 옮겨 확대했을 때 좌표가 떨리지 않게 한다.
     const matrix = Float32Array.from(m);
@@ -125,9 +144,12 @@ export class WaveLayer implements CustomLayerInterface {
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.BLEND);
-    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+    const light = this.theme === 'light';
+    gl.uniform1i(at('u_light'), +light);
+    if (light) gl.blendFuncSeparate(gl.DST_COLOR, gl.ZERO, gl.ZERO, gl.ONE); else gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
     for (const p of this.people) {
-      gl.uniform3fv(at('u_color'), p.color);
+      const c = parseInt(tone(p.color, this.theme).slice(1), 16);
+      gl.uniform3f(at('u_color'), (c >> 16) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255);
       gl.bindVertexArray(p.vao);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, p.count);
     }

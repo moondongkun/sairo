@@ -2,6 +2,6 @@
   "appId": "io.github.moondongkun.sairo",
   "appName": "사이로",
   "webDir": "dist",
-  "backgroundColor": "#101d33",
-  "plugins": { "SystemBars": { "style": "DARK" } }
+  "backgroundColor": "#74d6bf",
+  "plugins": { "SystemBars": { "style": "DEFAULT" } }
 }
